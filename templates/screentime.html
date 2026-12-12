@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}Screen Time - FocusLoop{% endblock %}
+{% block page_title %}Screen Time{% endblock %}
+{% block page_subtitle %}Daily app usage logs and category breakdown{% endblock %}
+
+{% block content %}
+
+<div class="grid-2col">
+  <!-- Left Column: Screen-Time Entry Form -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">
+          <span>Log screen time</span>
+        </div>
+        <div class="card-subtitle">Record daily hours by app category</div>
+      </div>
+    </div>
+
+    <form method="POST" action="{{ url_for('screentime') }}">
+      <div class="grid-equal-2col" style="margin-bottom: 0;">
+        <div class="form-group">
+          <label class="form-label" for="date-input">Date</label>
+          <input type="date" id="date-input" name="date" class="form-control" value="{{ today_date }}" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="hours-input">Hours</label>
+          <input type="number" id="hours-input" name="total_hours" step="0.1" min="0.1" max="24" class="form-control" placeholder="2.5" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="category-select">Category</label>
+        <select id="category-select" name="app_category" class="form-control" required>
+          <option value="Social Media">Social Media (Instagram, TikTok, X, Reddit, Snapchat)</option>
+          <option value="Messaging">Messaging (WhatsApp, Discord, Telegram, Slack)</option>
+          <option value="Entertainment">Entertainment (YouTube, Netflix, Anime, Twitch)</option>
+          <option value="Gaming">Gaming (PC / Mobile Games)</option>
+          <option value="Productive">Productive / Study (Notion, VS Code, PDFs, Research)</option>
+          <option value="Others">Others / Utility</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="notes-input">Notes (optional)</label>
+        <textarea id="notes-input" name="notes" class="form-control" placeholder="Optional context"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
+        <button type="submit" class="btn btn-primary">
+          <span>Save record</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Right Column: Visual Breakdown & Weekly Totals -->
+  <div style="display: flex; flex-direction: column; gap: 24px;">
+    
+    <!-- Category Breakdown Chart Card -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">
+            <span>Hours by category</span>
+          </div>
+          <div class="card-subtitle">Past 14 days</div>
+        </div>
+        <span class="badge badge-cyan tabular-nums">{{ total_screen_hours }}h total</span>
+      </div>
+      <div style="height: 220px; position: relative;">
+        <canvas id="screenTimeBarChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Quick Tip Card -->
+    <div class="card callout-card-success">
+      <div class="card-title" style="color: var(--color-success); font-size: 14px;">
+        <span>Daily target</span>
+      </div>
+      <p style="font-size: 13px; color: var(--text-secondary); margin-top: 8px; line-height: 1.5;">
+        Keep non-academic screen time under <strong>3.0 hours/day</strong> to reduce mid-session interruptions.
+      </p>
+    </div>
+
+  </div>
+</div>
+
+<!-- Historical Screen-Time Table -->
+<div class="card" style="margin-top: 24px;">
+  <div class="card-header">
+    <div>
+      <div class="card-title">
+        <span>Screen-time history</span>
+      </div>
+      <div class="card-subtitle">Logged device usage</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="custom-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Hours</th>
+          <th>Category</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if records %}
+          {% for r in records %}
+            <tr>
+              <td class="tabular-nums" style="font-weight: 500;">{{ r.date }}</td>
+              <td class="tabular-nums" style="color: var(--accent-bright); font-weight: 600;">{{ r.total_hours }}h</td>
+              <td>
+                {% if r.app_category == 'Social Media' %}
+                  <span class="badge badge-rose"><span class="badge-dot"></span>Social Media</span>
+                {% elif r.app_category == 'Messaging' %}
+                  <span class="badge badge-amber"><span class="badge-dot"></span>Messaging</span>
+                {% elif r.app_category == 'Entertainment' %}
+                  <span class="badge badge-cyan"><span class="badge-dot"></span>Entertainment</span>
+                {% elif r.app_category == 'Productive' %}
+                  <span class="badge badge-green"><span class="badge-dot"></span>Productive</span>
+                {% else %}
+                  <span class="badge badge-neutral"><span class="badge-dot"></span>{{ r.app_category }}</span>
+                {% endif %}
+              </td>
+              <td style="color: var(--text-secondary); font-size: 12.5px;">{{ r.notes or '-' }}</td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 32px;">
+              No screen-time records entered yet. Use the form above to add your first entry.
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<!-- Safe JSON data island for Chart.js -->
+<script id="screentime-chart-data" type="application/json">{{ screentime_by_category|tojson }}</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const dataEl = document.getElementById('screentime-chart-data');
+  const categoryData = dataEl ? JSON.parse(dataEl.textContent) : {};
+  FocusCharts.initScreenTimeBar('screenTimeBarChart', categoryData);
+});
+</script>
+{% endblock %}

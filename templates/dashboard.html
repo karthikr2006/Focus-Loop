@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - FocusLoop{% endblock %}
+{% block page_title %}Productivity Dashboard{% endblock %}
+{% block page_subtitle %}Overview of focus sessions, screen time, and distractions{% endblock %}
+
+{% block content %}
+
+<!-- FocusLoop Recovery Journey -->
+<div class="card journey-card">
+  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+    <div style="font-size: 13px; font-weight: 500; color: var(--text-primary);">
+      FocusLoop Recovery Journey
+    </div>
+  </div>
+
+  <div class="journey-steps" id="workflow-journey-steps">
+    <a href="{{ url_for('dashboard') }}" class="journey-step active">
+      <span class="journey-step-num">01</span>
+      <span class="journey-step-label">Overview</span>
+    </a>
+    <a href="{{ url_for('screentime') }}" class="journey-step">
+      <span class="journey-step-num">02</span>
+      <span class="journey-step-label">Screen time</span>
+    </a>
+    <a href="{{ url_for('timer') }}" class="journey-step">
+      <span class="journey-step-num">03</span>
+      <span class="journey-step-label">Focus timer</span>
+    </a>
+    <a href="{{ url_for('distractions') }}" class="journey-step">
+      <span class="journey-step-num">04</span>
+      <span class="journey-step-label">Distractions</span>
+    </a>
+    <a href="{{ url_for('analytics_view') }}" class="journey-step">
+      <span class="journey-step-num">05</span>
+      <span class="journey-step-label">Analytics</span>
+    </a>
+    <a href="{{ url_for('recommendations_view') }}" class="journey-step">
+      <span class="journey-step-num">06</span>
+      <span class="journey-step-label">Recovery</span>
+    </a>
+    <a href="{{ url_for('report_view') }}" class="journey-step">
+      <span class="journey-step-num">07</span>
+      <span class="journey-step-label">Report</span>
+    </a>
+  </div>
+</div>
+
+<!-- 4 Key Stat Cards -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Focus Study Time</span>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ (analysis.total_study_minutes / 60)|round(1) }}</div>
+      <div class="stat-unit">hours</div>
+    </div>
+    <div class="stat-footer">
+      <span class="stat-trend-up tabular-nums">{{ analysis.total_sessions }} sessions</span>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Distraction events</span>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ analysis.total_distractions }}</div>
+      <div class="stat-unit">logged</div>
+    </div>
+    <div class="stat-footer">
+      <span>Peak: {{ analysis.peak_period.split(' ')[0] }}</span>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Completion rate</span>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ analysis.completion_rate }}%</div>
+    </div>
+    <div class="stat-footer">
+      {% if analysis.completion_rate >= 70 %}
+      <span class="stat-trend-up tabular-nums">
+      {% else %}
+      <span class="stat-trend-down tabular-nums">
+      {% endif %}
+        {{ analysis.completed_sessions }} of {{ analysis.total_sessions }} completed
+      </span>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Screen time</span>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ analysis.total_screen_hours }}</div>
+      <div class="stat-unit">hours (7d)</div>
+    </div>
+    <div class="stat-footer">
+      <a href="{{ url_for('screentime') }}" style="color: var(--accent-bright);">Log usage →</a>
+    </div>
+  </div>
+</div>
+
+<!-- Main Visualizations Grid -->
+<div class="grid-2col">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">
+          <span>Weekly study consistency</span>
+        </div>
+        <div class="card-subtitle">Daily study minutes vs. distractions</div>
+      </div>
+      <a href="{{ url_for('report_view') }}" class="btn btn-ghost btn-sm">Report →</a>
+    </div>
+    <div style="height: 300px; position: relative;">
+      <canvas id="weeklyProgressBarChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">
+          <span>Distractions by category</span>
+        </div>
+        <div class="card-subtitle">Percentage share</div>
+      </div>
+      <a href="{{ url_for('analytics_view') }}" class="btn btn-ghost btn-sm">Details →</a>
+    </div>
+    <div style="height: 250px; position: relative;">
+      <canvas id="distractionDoughnutChart"></canvas>
+    </div>
+    <div style="margin-top: 16px; text-align: center; font-size: 12px; color: var(--text-muted);">
+      {% if analysis.total_distractions > 0 %}
+        Top source:
+        <strong style="color: var(--color-danger); font-weight: 500;">
+          {% for cat, pct in analysis.category_percentages.items() %}
+            {% if pct == analysis.category_percentages.values()|max %}
+              {{ cat }} ({{ pct }}%)
+            {% endif %}
+          {% endfor %}
+        </strong>
+      {% else %}
+        No interruptions recorded
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Secondary Grid: Active Recommendations & Recent Distractions -->
+<div class="grid-equal-2col">
+  
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">
+          <span>Recovery strategies</span>
+        </div>
+        <div class="card-subtitle">Active recommendations</div>
+      </div>
+      <a href="{{ url_for('recommendations_view') }}" class="btn btn-ghost btn-sm">View all →</a>
+    </div>
+
+    <div>
+      {% if recommendations %}
+        {% for rec in recommendations %}
+          <div class="recommendation-card" id="rec-card-{{ rec.id }}">
+            <div class="rec-header">
+              <span class="rec-category">{{ rec.category or 'General' }}</span>
+              {% if rec.priority == 'high' %}
+              <span class="badge badge-rose">
+              {% else %}
+              <span class="badge badge-cyan">
+              {% endif %}
+                <span class="badge-dot"></span>
+                {{ rec.priority|capitalize }}
+              </span>
+            </div>
+            <div class="rec-text">{{ rec.suggestion_text }}</div>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 4px;">
+              <span class="tabular-nums" style="font-size: 12px; color: var(--text-muted);">{{ rec.generated_date[:10] }}</span>
+              <button class="btn btn-secondary btn-sm btn-apply-rec" type="button" data-id="{{ rec.id }}">Mark applied</button>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div style="text-align: center; padding: 32px 0; color: var(--text-muted);">
+          <p>No active strategies</p>
+          <a href="{{ url_for('recommendations_view') }}" class="btn btn-primary btn-sm" style="margin-top: 12px;">Generate strategies</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">
+          <span>Recent distractions</span>
+        </div>
+        <div class="card-subtitle">Latest logged interruptions</div>
+      </div>
+      <button class="btn btn-primary btn-sm" type="button" onclick="openModal('modal-log-distraction')">Log new</button>
+    </div>
+
+    <div class="table-wrap">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Trigger</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if recent_distractions %}
+            {% for item in recent_distractions %}
+              <tr>
+                <td>
+                  {% if item.distraction_category == 'Social Media' %}
+                    <span class="badge badge-rose"><span class="badge-dot"></span>Social Media</span>
+                  {% elif item.distraction_category == 'Messaging' %}
+                    <span class="badge badge-amber"><span class="badge-dot"></span>Messaging</span>
+                  {% elif item.distraction_category == 'Entertainment' %}
+                    <span class="badge badge-cyan"><span class="badge-dot"></span>Entertainment</span>
+                  {% else %}
+                    <span class="badge badge-neutral"><span class="badge-dot"></span>Others</span>
+                  {% endif %}
+                </td>
+                <td style="max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  {{ item.reason }}
+                </td>
+                <td class="tabular-nums" style="color: var(--text-muted); font-size: 12px;">
+                  {{ item.timestamp[11:16] }} ({{ item.timestamp[5:10] }})
+                </td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                No distraction events logged
+              </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top: 16px; text-align: right;">
+      <a href="{{ url_for('distractions') }}" class="btn btn-ghost btn-sm">All distractions →</a>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<!-- Safe JSON data islands for Chart.js -->
+<script id="distraction-percentages-data" type="application/json">{{ analysis.category_percentages|tojson }}</script>
+<script id="weekly-chart-data" type="application/json">{{ weekly_data|tojson }}</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const pctEl = document.getElementById('distraction-percentages-data');
+  const weeklyEl = document.getElementById('weekly-chart-data');
+  const distractionPercentages = pctEl ? JSON.parse(pctEl.textContent) : {};
+  const weeklyData = weeklyEl ? JSON.parse(weeklyEl.textContent) : {};
+
+  // 1. Initialize Doughnut Chart
+  FocusCharts.initDistractionDoughnut('distractionDoughnutChart', distractionPercentages);
+
+  // 2. Initialize Weekly Progress Bar Chart
+  FocusCharts.initWeeklyProgressBar('weeklyProgressBarChart', weeklyData);
+});
+</script>
+{% endblock %}

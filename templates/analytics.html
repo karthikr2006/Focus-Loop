@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics - FocusLoop{% endblock %}
+{% block page_title %}Distraction Pattern Analyzer{% endblock %}
+{% block page_subtitle %}Category distribution, time-of-day peaks, and triggers{% endblock %}
+
+{% block content %}
+
+<!-- Summary Action Strip -->
+<div style="margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between;">
+  <div style="font-size: 13px; color: var(--text-secondary);">
+    <span class="tabular-nums">{{ analysis.total_distractions }}</span> distraction records analyzed
+  </div>
+  <a href="{{ url_for('recommendations_view') }}" class="btn btn-primary btn-sm">
+    <span>Recovery strategies →</span>
+  </a>
+</div>
+
+<!-- Grid 1: Doughnut Chart & Peak Distraction Time Analysis -->
+<div class="grid-2col">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">
+          <span>Category distribution</span>
+        </div>
+        <div class="card-subtitle">Share across interruption types</div>
+      </div>
+    </div>
+
+    <div style="height: 280px; position: relative;">
+      <canvas id="analyticsDoughnut"></canvas>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle); text-align: center;">
+      <div>
+        <div style="font-size: 12px; color: var(--color-danger); font-weight: 500;">Social Media</div>
+        <div class="tabular-nums" style="font-size: 18px; font-weight: 500;">{{ analysis.category_percentages['Social Media'] }}%</div>
+        <div class="tabular-nums" style="font-size: 11px; color: var(--text-muted);">{{ analysis.category_counts['Social Media'] }}</div>
+      </div>
+      <div>
+        <div style="font-size: 12px; color: var(--color-warning); font-weight: 500;">Messaging</div>
+        <div class="tabular-nums" style="font-size: 18px; font-weight: 500;">{{ analysis.category_percentages['Messaging'] }}%</div>
+        <div class="tabular-nums" style="font-size: 11px; color: var(--text-muted);">{{ analysis.category_counts['Messaging'] }}</div>
+      </div>
+      <div>
+        <div style="font-size: 12px; color: var(--accent-latte-dark); font-weight: 500;">Entertainment</div>
+        <div class="tabular-nums" style="font-size: 18px; font-weight: 500;">{{ analysis.category_percentages['Entertainment'] }}%</div>
+        <div class="tabular-nums" style="font-size: 11px; color: var(--text-muted);">{{ analysis.category_counts['Entertainment'] }}</div>
+      </div>
+      <div>
+        <div style="font-size: 12px; color: var(--text-muted); font-weight: 500;">Others</div>
+        <div class="tabular-nums" style="font-size: 18px; font-weight: 500;">{{ analysis.category_percentages['Others'] }}%</div>
+        <div class="tabular-nums" style="font-size: 11px; color: var(--text-muted);">{{ analysis.category_counts['Others'] }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- High-Distraction Period Analyzer -->
+  <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+      <div class="card-header">
+        <div>
+          <div class="card-title">
+            <span>High-distraction periods</span>
+          </div>
+          <div class="card-subtitle">Interruptions by time of day</div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Peak window</div>
+        <div style="font-size: 20px; font-weight: 500; color: var(--accent-bright); font-family: var(--font-mono);">
+          {{ analysis.peak_period }}
+        </div>
+      </div>
+
+      <!-- Time-of-day distribution bars -->
+      <div style="display: flex; flex-direction: column; gap: 16px;">
+        {% for period, count in analysis.period_counts.items() %}
+          {% set period_pct = (count / analysis.total_distractions * 100)|round(1) if analysis.total_distractions > 0 else 0 %}
+          <div>
+            <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
+              <span style="color: var(--text-secondary);">{{ period }}</span>
+              <span class="tabular-nums" style="font-weight: 500;">{{ count }} ({{ period_pct }}%)</span>
+            </div>
+            <div style="height: 6px; background-color: var(--bg-raised); border-radius: 3px; overflow: hidden;">
+              {% if count == analysis.period_counts.values()|max and count > 0 %}
+              <div class="analytics-period-bar is-peak" data-width="{{ period_pct }}"></div>
+              {% else %}
+              <div class="analytics-period-bar" data-width="{{ period_pct }}"></div>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Grid 2: Hourly Distribution & Top Distraction Triggers -->
+<div class="grid-equal-2col" style="margin-top: 24px;">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Hourly distribution (00:00 – 23:00)</div>
+    </div>
+    <div style="height: 220px; position: relative;">
+      <canvas id="hourlyBarChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Top triggers &amp; session health</div>
+    </div>
+    
+    <div style="margin-bottom: 12px; font-size: 13px; color: var(--text-secondary);">
+      Frequent trigger keywords
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px;">
+      {% if analysis.common_triggers %}
+        {% for trigger in analysis.common_triggers %}
+          <span class="badge badge-cyan" style="font-size: 12px; padding: 6px 12px;">
+            {{ trigger }}
+          </span>
+        {% endfor %}
+      {% else %}
+        <span style="color: var(--text-muted); font-size: 12px;">More logs needed to detect recurring triggers</span>
+      {% endif %}
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+      <div style="padding: 12px; background: var(--bg-raised); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+        <div style="font-size: 12px; color: var(--text-muted);">Completion rate</div>
+        {% if analysis.completion_rate >= 70 %}
+        <div class="tabular-nums completion-rate-value is-healthy" style="font-size: 20px; font-weight: 500; margin-top: 4px;">
+        {% else %}
+        <div class="tabular-nums completion-rate-value is-low" style="font-size: 20px; font-weight: 500; margin-top: 4px;">
+        {% endif %}
+          {{ analysis.completion_rate }}%
+        </div>
+      </div>
+      <div style="padding: 12px; background: var(--bg-raised); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+        <div style="font-size: 12px; color: var(--text-muted);">Average session</div>
+        <div class="tabular-nums" style="font-size: 20px; font-weight: 500; color: var(--accent-bright); margin-top: 4px;">
+          {{ analysis.average_session_duration }} min
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<!-- Safe JSON data islands for Chart.js -->
+<script id="analytics-percentages-data" type="application/json">{{ analysis.category_percentages|tojson }}</script>
+<script id="analytics-hourly-data" type="application/json">{{ analysis.hourly_distribution|tojson }}</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Apply bar widths safely without CSS parser warnings
+  document.querySelectorAll('[data-width]').forEach(function(el) {
+    el.style.width = el.getAttribute('data-width') + '%';
+  });
+
+  const pctEl = document.getElementById('analytics-percentages-data');
+  const hourlyEl = document.getElementById('analytics-hourly-data');
+  const distractionPercentages = pctEl ? JSON.parse(pctEl.textContent) : {};
+  const hourlyData = hourlyEl ? JSON.parse(hourlyEl.textContent) : [];
+
+  // 1. Initialize Doughnut Chart
+  FocusCharts.initDistractionDoughnut('analyticsDoughnut', distractionPercentages);
+
+  // 2. Initialize 24-hour bar chart
+  const hourlyCanvas = document.getElementById('hourlyBarChart');
+  if (hourlyCanvas && window.Chart) {
+    const hoursLabels = Array.from({ length: 24 }, function(_, i) {
+      return String(i).padStart(2, '0') + ':00';
+    });
+    new Chart(hourlyCanvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: hoursLabels,
+        datasets: [{
+          label: 'Interruption Events',
+          data: hourlyData,
+          backgroundColor: FocusCharts.colors.burgundy,
+          hoverBackgroundColor: FocusCharts.colors.burgundyHover,
+          borderRadius: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: FocusCharts.colors.textMuted, font: { family: 'JetBrains Mono, Consolas, monospace', size: 9 }, maxRotation: 45 }
+          },
+          y: {
+            grid: { color: FocusCharts.colors.grid },
+            ticks: { color: FocusCharts.colors.textMuted, stepSize: 1, font: { family: 'JetBrains Mono, Consolas, monospace', size: 10 } }
+          }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: FocusCharts.getTooltipOptions()
+        }
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

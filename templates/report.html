@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Weekly Report - FocusLoop{% endblock %}
+{% block page_title %}Weekly Consistency & Progress Report{% endblock %}
+{% block page_subtitle %}Weekly summary of study focus, distractions, and recovery{% endblock %}
+
+{% block content %}
+
+<!-- Report Action Bar -->
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;" class="no-print">
+  <div style="font-size: 13px; color: var(--text-muted);">
+    Period: <strong style="color: var(--text-primary); font-weight: 500;">{{ weekly.week_label }}</strong>
+  </div>
+
+  <div style="display: flex; gap: 12px;">
+    <button class="btn btn-secondary" type="button" onclick="window.print()">
+      <span>Print report</span>
+    </button>
+    <a href="{{ url_for('timer') }}" class="btn btn-primary">
+      <span>Start focus session →</span>
+    </a>
+  </div>
+</div>
+
+<!-- Printable Header / Student Identity -->
+<div class="card report-hero-card">
+  <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+    <div>
+      <div style="font-size: 12px; font-family: var(--font-mono); color: var(--accent-bright); margin-bottom: 4px;">
+        Weekly summary
+      </div>
+      <h2 style="font-size: 20px; font-weight: 500; color: var(--text-primary);">
+        Focus consistency audit
+      </h2>
+      <div style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
+        Student: <strong style="color: var(--text-primary); font-weight: 500;">{{ session.get('username', 'Student') }}</strong> · {{ weekly.week_label }}
+      </div>
+    </div>
+
+    <!-- Habit Health Grade -->
+    <div style="text-align: right;">
+      <div style="font-size: 12px; color: var(--text-muted);">Habit grade</div>
+      {% if analysis.completion_rate >= 80 %}
+      <div class="report-score is-excellent" style="font-size: 32px; font-weight: 500; font-family: var(--font-mono);">
+        A-
+      </div>
+      {% elif analysis.completion_rate >= 60 %}
+      <div class="report-score is-good" style="font-size: 32px; font-weight: 500; font-family: var(--font-mono);">
+        B+
+      </div>
+      {% else %}
+      <div class="report-score needs-work" style="font-size: 32px; font-weight: 500; font-family: var(--font-mono);">
+        C
+      </div>
+      {% endif %}
+      <div class="tabular-nums" style="font-size: 12px; color: var(--text-secondary);">
+        {{ analysis.completion_rate }}% completion
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4 Weekly Scorecard Cards -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-header">Study time</div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ (weekly.total_study_minutes / 60)|round(1) }}</div>
+      <div class="stat-unit">hours ({{ weekly.total_study_minutes }}m)</div>
+    </div>
+    <div class="stat-footer">Monday – Sunday</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">Interruptions</div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ weekly.total_distractions }}</div>
+      <div class="stat-unit">events</div>
+    </div>
+    <div class="stat-footer">
+      Peak: {{ analysis.peak_period.split(' ')[0] }}
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">Social media share</div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums" style="font-size: 24px; color: var(--color-danger);">
+        {{ analysis.category_percentages['Social Media'] }}%
+      </div>
+    </div>
+    <div class="stat-footer tabular-nums">
+      Messaging: {{ analysis.category_percentages['Messaging'] }}%
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">Screen time</div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ weekly.total_screentime_hours }}</div>
+      <div class="stat-unit">hours</div>
+    </div>
+    <div class="stat-footer">Logged this week</div>
+  </div>
+</div>
+
+<!-- Interactive Charts Side-by-Side -->
+<div class="grid-2col">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Weekly consistency</div>
+        <div class="card-subtitle">Daily study minutes vs. distraction count</div>
+      </div>
+    </div>
+    <div style="height: 290px; position: relative;">
+      <canvas id="reportWeeklyBarChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Distraction breakdown</div>
+        <div class="card-subtitle">Share by category</div>
+      </div>
+    </div>
+    <div style="height: 250px; position: relative;">
+      <canvas id="reportDoughnutChart"></canvas>
+    </div>
+    <div class="tabular-nums" style="text-align: center; margin-top: 12px; font-size: 12px; color: var(--text-muted);">
+      Social Media: <strong style="color: var(--color-danger); font-weight: 500;">{{ analysis.category_percentages['Social Media'] }}%</strong> · 
+      Messaging: <strong style="color: var(--color-warning); font-weight: 500;">{{ analysis.category_percentages['Messaging'] }}%</strong>
+    </div>
+  </div>
+</div>
+
+<!-- Recovery Action Plan for Coming Week -->
+<div class="card" style="margin-top: 24px;">
+  <div class="card-header">
+    <div class="card-title">
+      <span>Active recovery strategies</span>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+    {% if recommendations %}
+      {% for rec in recommendations %}
+        <div style="padding: 16px; background: var(--bg-raised); border-radius: var(--radius-md); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; justify-content: space-between;">
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-family: var(--font-mono); font-size: 12px; color: var(--accent-bright);">
+                {{ rec.category }}
+              </span>
+              <span class="badge badge-neutral" style="font-size: 11px;">{{ rec.priority|capitalize }}</span>
+            </div>
+            <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
+              {{ rec.suggestion_text }}
+            </p>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div style="grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 24px;">
+        No active strategies
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<!-- Safe JSON data islands for Chart.js -->
+<script id="report-percentages-data" type="application/json">{{ analysis.category_percentages|tojson }}</script>
+<script id="report-weekly-data" type="application/json">{{ weekly|tojson }}</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const pctEl = document.getElementById('report-percentages-data');
+  const weeklyEl = document.getElementById('report-weekly-data');
+  const distractionPercentages = pctEl ? JSON.parse(pctEl.textContent) : {};
+  const weeklyData = weeklyEl ? JSON.parse(weeklyEl.textContent) : {};
+
+  // Initialize both charts for the report
+  FocusCharts.initWeeklyProgressBar('reportWeeklyBarChart', weeklyData);
+  FocusCharts.initDistractionDoughnut('reportDoughnutChart', distractionPercentages);
+});
+</script>
+{% endblock %}

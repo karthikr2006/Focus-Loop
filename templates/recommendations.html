@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% block title %}Recommendations - FocusLoop{% endblock %}
+{% block page_title %}Focus Recovery Engine{% endblock %}
+{% block page_subtitle %}Tailored strategies based on your focus and distraction logs{% endblock %}
+
+{% block content %}
+
+<!-- Header Action Strip -->
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;">
+  <div style="font-size: 13px; color: var(--text-secondary);">
+    Based on <span class="tabular-nums">{{ analysis.total_distractions }}</span> distractions and <span class="tabular-nums">{{ analysis.total_screen_hours }}h</span> screen time
+  </div>
+  
+  <form method="POST" action="{{ url_for('recommendations_view') }}" style="display: inline;">
+    <button type="button" id="btn-rerun-engine" class="btn btn-primary btn-sm">
+      <span>Refresh strategies</span>
+    </button>
+  </form>
+</div>
+
+<!-- Strategy Cards List -->
+<div style="display: flex; flex-direction: column; gap: 16px;">
+  {% if strategies %}
+    {% for s in strategies %}
+      <div class="card recommendation-card priority-{{ s.priority|lower }}">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 4px;">
+          <h3 style="font-size: 15px; font-weight: 500; color: var(--text-primary);">{{ s.title }}</h3>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-family: var(--font-mono); font-size: 12px; color: var(--text-muted);">
+              {{ s.category }}
+            </span>
+            {% if s.priority == 'high' %}
+            <span class="badge badge-rose">
+            {% elif s.priority == 'medium' %}
+            <span class="badge badge-cyan">
+            {% else %}
+            <span class="badge badge-green">
+            {% endif %}
+              <span class="badge-dot"></span>
+              {{ s.priority|capitalize }}
+            </span>
+          </div>
+        </div>
+
+        <p style="font-size: 14px; color: var(--text-secondary); line-height: 1.55;">
+          {{ s.text }}
+        </p>
+
+        <div class="rec-action-callout">
+          <div>
+            <strong>Action:</strong> {{ s.action }}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="card" style="text-align: center; padding: 48px 24px;">
+      <p style="color: var(--text-secondary);">Log at least one focus session or distraction to generate strategies</p>
+      <a href="{{ url_for('timer') }}" class="btn btn-primary" style="margin-top: 16px;">Open focus timer</a>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Saved Database Recommendations & History -->
+<div class="card" style="margin-top: 24px;">
+  <div class="card-header">
+    <div>
+      <div class="card-title">
+        <span>Implementation tracker</span>
+      </div>
+      <div class="card-subtitle">Saved recommendations</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="custom-table">
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Strategy</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if stored_recommendations %}
+          {% for rec in stored_recommendations %}
+            <tr id="rec-row-{{ rec.id }}">
+              <td style="font-family: var(--font-mono); font-size: 12px; color: var(--accent-bright);">
+                {{ rec.category }}
+              </td>
+              <td style="font-size: 13px; max-width: 480px;">{{ rec.suggestion_text }}</td>
+              <td>
+                {% if rec.priority == 'high' %}
+                <span class="badge badge-rose">
+                {% else %}
+                <span class="badge badge-neutral">
+                {% endif %}
+                  {{ rec.priority|capitalize }}
+                </span>
+              </td>
+              <td>
+                {% if rec.status == 'completed' %}
+                  <span class="badge badge-green"><span class="badge-dot"></span>Applied</span>
+                {% else %}
+                  <span class="badge badge-cyan"><span class="badge-dot"></span>Active</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if rec.status != 'completed' %}
+                  <button class="btn btn-secondary btn-sm btn-apply-rec" type="button" data-id="{{ rec.id }}">Mark applied</button>
+                {% else %}
+                  <span style="font-size: 12px; color: var(--color-success); font-weight: 500;">Applied</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">
+              No saved recommendations yet
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('btn-rerun-engine')?.addEventListener('click', async function() {
+  const btn = document.getElementById('btn-rerun-engine');
+  btn.disabled = true;
+  btn.textContent = 'Analyzing...';
+  
+  try {
+    const res = await fetch('/api/recommendations/generate', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Updated recovery strategies generated', 'success');
+      setTimeout(function() { window.location.reload(); }, 600);
+    }
+  } catch (err) {
+    console.error(err);
+    showToast('Unable to refresh strategies', 'error');
+    btn.disabled = false;
+    btn.textContent = 'Refresh strategies';
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}FocusLoop - Student Distraction Recovery{% endblock %}</title>
+  
+  <!-- Modern Clean Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  
+  <!-- Application CSS & Favicon -->
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <div class="app-container">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="app-sidebar">
+      <div class="sidebar-header">
+        <a href="{{ url_for('dashboard') }}" class="brand-link">
+          <span class="brand-logo-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none" width="22" height="22">
+              <path d="M16 4.5A11.5 11.5 0 1 1 4.5 16A8.75 8.75 0 0 1 22 16A6 6 0 0 1 16 22" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="16" cy="16" r="2.4" fill="currentColor"/>
+            </svg>
+          </span>
+          <span>FocusLoop</span>
+        </a>
+      </div>
+
+      <div class="sidebar-content">
+        <!-- Main Navigation Group -->
+        <div>
+          <div class="nav-group-title">Workspace</div>
+          <ul class="nav-list">
+            <li>
+              {% if active_page == 'dashboard' %}
+              <a href="{{ url_for('dashboard') }}" class="nav-item-link active">
+              {% else %}
+              <a href="{{ url_for('dashboard') }}" class="nav-item-link">
+              {% endif %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="14" width="7" height="7"></rect>
+                  <rect x="3" y="14" width="7" height="7"></rect>
+                </svg>
+                <span>Dashboard</span>
+              </a>
+            </li>
+            <li>
+              {% if active_page == 'timer' %}
+              <a href="{{ url_for('timer') }}" class="nav-item-link active">
+              {% else %}
+              <a href="{{ url_for('timer') }}" class="nav-item-link">
+              {% endif %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                <span>Focus Timer</span>
+              </a>
+            </li>
+            <li>
+              {% if active_page == 'screentime' %}
+              <a href="{{ url_for('screentime') }}" class="nav-item-link active">
+              {% else %}
+              <a href="{{ url_for('screentime') }}" class="nav-item-link">
+              {% endif %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                  <line x1="8" y1="21" x2="16" y2="21"></line>
+                  <line x1="12" y1="17" x2="12" y2="21"></line>
+                </svg>
+                <span>Screen Time</span>
+              </a>
+            </li>
+            <li>
+              {% if active_page == 'distractions' %}
+              <a href="{{ url_for('distractions') }}" class="nav-item-link active">
+              {% else %}
+              <a href="{{ url_for('distractions') }}" class="nav-item-link">
+              {% endif %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <span>Distractions</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Intelligence Group -->
+        <div>
+          <div class="nav-group-title">Insights</div>
+          <ul class="nav-list">
+            <li>
+              {% if active_page == 'analytics' %}
+              <a href="{{ url_for('analytics_view') }}" class="nav-item-link active">
+              {% else %}
+              <a href="{{ url_for('analytics_view') }}" class="nav-item-link">
+              {% endif %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="20" x2="18" y2="10"></line>
+                  <line x1="12" y1="20" x2="12" y2="4"></line>
+                  <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+                <span>Analytics</span>
+              </a>
+            </li>
+            <li>
+              {% if active_page == 'recommendations' %}
+              <a href="{{ url_for('recommendations_view') }}" class="nav-item-link active">
+              {% else %}
+              <a href="{{ url_for('recommendations_view') }}" class="nav-item-link">
+              {% endif %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+                <span>Recommendations</span>
+              </a>
+            </li>
+            <li>
+              {% if active_page == 'report' %}
+              <a href="{{ url_for('report_view') }}" class="nav-item-link active">
+              {% else %}
+              <a href="{{ url_for('report_view') }}" class="nav-item-link">
+              {% endif %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                  <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+                <span>Weekly Report</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- User Profile / Session in Sidebar -->
+      <div class="sidebar-footer">
+        <div class="user-avatar">
+          {{ session.get('username', 'Student')[0]|upper }}
+        </div>
+        <div class="user-meta">
+          <div class="user-name">{{ session.get('username', 'Student') }}</div>
+          <div class="user-role">Student account</div>
+        </div>
+        <a href="{{ url_for('logout') }}" class="btn-icon-link" title="Sign out">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="app-main">
+      <!-- Sticky Top Bar -->
+      <header class="app-header">
+        <div class="header-left">
+          <button id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle navigation" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <div class="page-title-wrap">
+            <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+            <p>{% block page_subtitle %}Focus tracking and distraction analysis{% endblock %}</p>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <!-- Quick Action: Log Distraction -->
+          <button class="btn btn-secondary btn-sm" type="button" onclick="openModal('modal-log-distraction')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span>Log distraction</span>
+          </button>
+
+          <!-- Quick Action: Start Focus -->
+          <a href="{{ url_for('timer') }}" class="btn btn-primary btn-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>Focus timer</span>
+          </a>
+        </div>
+      </header>
+
+      <!-- Main Body Content -->
+      <div class="content-body">
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-messages-wrap">
+              {% for category, message in messages %}
+                {% if category == 'success' %}
+                <div class="alert alert-success">
+                {% elif category == 'error' %}
+                <div class="alert alert-error">
+                {% else %}
+                <div class="alert alert-info">
+                {% endif %}
+                  <span>{{ message }}</span>
+                  <button type="button" class="modal-close-btn" onclick="this.parentElement.remove()" aria-label="Dismiss">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+
+  </div>
+
+  <!-- Global Modal: Log Distraction -->
+  <div id="modal-log-distraction" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>Record distraction event</span>
+        </div>
+        <button class="modal-close-btn" type="button" onclick="closeModal('modal-log-distraction')" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="form-log-distraction" method="POST" action="{{ url_for('distractions') }}">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="distraction-category-select">Distraction category</label>
+            <select name="distraction_category" id="distraction-category-select" class="form-control" required>
+              <option value="Social Media">Social Media (Instagram, TikTok, X, Reddit)</option>
+              <option value="Messaging">Messaging (WhatsApp, Discord, Telegram, Slack)</option>
+              <option value="Entertainment">Entertainment (YouTube, Netflix, Gaming)</option>
+              <option value="Others">Others (Web Surfing, Daydreaming, Snack Break)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="distraction-reason-input">Specific reason or trigger</label>
+            <textarea name="reason" id="distraction-reason-input" class="form-control" placeholder="Group chat notification, short video reel" required></textarea>
+          </div>
+          <input type="hidden" name="session_id" id="distraction-session-id" value="">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-log-distraction')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save distraction</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

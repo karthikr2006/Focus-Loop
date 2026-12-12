@@ -1,0 +1,17 @@
+# Database
+focusloop.db
+*.db
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environment
+venv/
+.venv/
+
+# Environment secrets
+.env
+
+# IDE
+.vscode/

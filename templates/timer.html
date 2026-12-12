@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Focus Timer - FocusLoop{% endblock %}
+{% block page_title %}Focus Timer{% endblock %}
+{% block page_subtitle %}Timed study blocks and interruption logging{% endblock %}
+
+{% block content %}
+
+<div class="grid-2col">
+  <!-- Left Column: The Interactive Countdown Timer -->
+  <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 460px;">
+    
+    <!-- Presets -->
+    <div class="timer-presets" style="margin-bottom: 24px;">
+      <button class="preset-chip" type="button" data-minutes="15">15 min</button>
+      <button class="preset-chip active" type="button" data-minutes="25">25 min</button>
+      <button class="preset-chip" type="button" data-minutes="45">45 min</button>
+      <button class="preset-chip" type="button" data-minutes="60">60 min</button>
+    </div>
+
+    <!-- Circular Progress Graphic -->
+    <div class="timer-circle-wrap">
+      <svg class="timer-svg" viewBox="0 0 280 280">
+        <circle class="timer-track" cx="140" cy="140" r="120"></circle>
+        <circle id="timer-progress-ring" class="timer-progress" cx="140" cy="140" r="120"></circle>
+      </svg>
+      
+      <!-- Time Display inside circle -->
+      <div class="timer-display">
+        <div id="timer-time-display" class="timer-time">25:00</div>
+        <div id="timer-status-badge" class="timer-status-badge">Ready</div>
+      </div>
+    </div>
+
+    <!-- Main Controls -->
+    <div class="timer-controls">
+      <button id="btn-timer-start" class="btn btn-primary btn-lg" type="button" style="min-width: 130px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="16" height="16">
+          <polygon points="5 3 19 12 5 21 5 3"></polygon>
+        </svg>
+        <span>Start</span>
+      </button>
+
+      <button id="btn-timer-pause" class="btn btn-secondary btn-lg" type="button" style="min-width: 130px; display: none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="16" height="16">
+          <rect x="6" y="4" width="4" height="16"></rect>
+          <rect x="14" y="4" width="4" height="16"></rect>
+        </svg>
+        <span>Pause</span>
+      </button>
+
+      <button id="btn-timer-reset" class="btn btn-ghost btn-lg" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="16" height="16">
+          <polyline points="1 4 1 10 7 10"></polyline>
+          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+        </svg>
+        <span>Reset</span>
+      </button>
+    </div>
+
+    <!-- Active Distraction Log Prompt -->
+    <div style="margin-top: 4px; display: flex; align-items: center;">
+      <button id="btn-log-session-distraction" class="btn btn-danger btn-sm" type="button">
+        <span>Log distraction</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Right Column: Focus Guidelines & Recent Study Sessions -->
+  <div style="display: flex; flex-direction: column; gap: 24px;">
+    
+    <!-- Focus Engine Tip Card -->
+    <div class="card callout-card-accent">
+      <div class="card-title" style="color: var(--accent-bright); font-size: 14px;">
+        <span>Session guidelines</span>
+      </div>
+      <p style="font-size: 13px; color: var(--text-secondary); margin-top: 8px; line-height: 1.65;">
+        1. Place your phone out of reach.<br>
+        2. Close non-study browser tabs.<br>
+        3. Record interruptions with <strong>Log distraction</strong> to track triggers.
+      </p>
+    </div>
+
+    <!-- Recent Session History -->
+    <div class="card" style="flex: 1;">
+      <div class="card-header">
+        <div class="card-title">
+          <span>Recent sessions</span>
+        </div>
+        <span class="badge badge-neutral">Last 7 days</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th>Duration</th>
+              <th>Status</th>
+              <th>Recorded</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if recent_sessions %}
+              {% for s in recent_sessions %}
+                <tr>
+                  <td class="tabular-nums" style="font-weight: 500;">{{ s.duration_minutes }} min</td>
+                  <td>
+                    {% if s.status == 'completed' %}
+                      <span class="badge badge-green"><span class="badge-dot"></span>Completed</span>
+                    {% else %}
+                      <span class="badge badge-rose"><span class="badge-dot"></span>Interrupted</span>
+                    {% endif %}
+                  </td>
+                  <td class="tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+                    {{ s.timestamp[:16] }}
+                  </td>
+                  <td style="font-size: 13px; color: var(--text-secondary); max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    {{ s.notes or '-' }}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                  No sessions recorded yet
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/timer.js') }}"></script>
+{% endblock %}
