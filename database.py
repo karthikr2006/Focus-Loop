@@ -8,7 +8,11 @@ import sqlite3
 from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 
-DB_NAME = "focusloop.db"
+DB_NAME = os.environ.get(
+    "DATABASE_PATH",
+    "/tmp/focusloop.db" if os.environ.get("VERCEL")
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "focusloop.db")
+)
 
 
 def get_db_connection():
