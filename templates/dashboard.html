@@ -101,7 +101,11 @@
       <div class="stat-unit">hours (7d)</div>
     </div>
     <div class="stat-footer">
-      <a href="{{ url_for('screentime') }}" style="color: var(--accent-bright);">Log usage →</a>
+      {% if blocker_status.blocked_count > 0 %}
+        <a href="{{ url_for('blocker_view') }}" class="stat-trend-down">{{ blocker_status.blocked_count }} auto-blocked →</a>
+      {% else %}
+        <a href="{{ url_for('screentime') }}" style="color: var(--accent-bright);">Log usage →</a>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -118,7 +122,7 @@
       </div>
       <a href="{{ url_for('report_view') }}" class="btn btn-ghost btn-sm">Report →</a>
     </div>
-    <div style="height: 300px; position: relative;">
+    <div class="chart-box-lg" style="height: 300px; position: relative;">
       <canvas id="weeklyProgressBarChart"></canvas>
     </div>
   </div>
@@ -133,7 +137,7 @@
       </div>
       <a href="{{ url_for('analytics_view') }}" class="btn btn-ghost btn-sm">Details →</a>
     </div>
-    <div style="height: 250px; position: relative;">
+    <div class="chart-box-md" style="height: 250px; position: relative;">
       <canvas id="distractionDoughnutChart"></canvas>
     </div>
     <div style="margin-top: 16px; text-align: center; font-size: 12px; color: var(--text-muted);">
@@ -183,7 +187,7 @@
               </span>
             </div>
             <div class="rec-text">{{ rec.suggestion_text }}</div>
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 4px;">
+            <div class="rec-card-footer">
               <span class="tabular-nums" style="font-size: 12px; color: var(--text-muted);">{{ rec.generated_date[:10] }}</span>
               <button class="btn btn-secondary btn-sm btn-apply-rec" type="button" data-id="{{ rec.id }}">Mark applied</button>
             </div>
@@ -204,9 +208,11 @@
         <div class="card-title">
           <span>Recent distractions</span>
         </div>
-        <div class="card-subtitle">Latest logged interruptions</div>
+        <div class="card-subtitle">Auto-detected interruptions</div>
       </div>
-      <button class="btn btn-primary btn-sm" type="button" onclick="openModal('modal-log-distraction')">Log new</button>
+      <form method="POST" action="{{ url_for('device_sync_now_form') }}" style="display: inline;">
+        <button class="btn btn-secondary btn-sm" type="submit">Sync device</button>
+      </form>
     </div>
 
     <div class="table-wrap">

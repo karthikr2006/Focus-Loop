@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title %}Task Agents & Cloud - FocusLoop{% endblock %}
+{% block page_title %}Single-Task Agents &amp; Cloud Sync{% endblock %}
+{% block page_subtitle %}Dedicated autonomous agents per task, real-time notifications, and Firebase cloud sync{% endblock %}
+
+{% block content %}
+
+<!-- Top Action Strip -->
+<div class="page-action-strip">
+  <div style="font-size: 13px; color: var(--text-secondary);">
+    <strong style="color: var(--text-primary); font-weight: 600;">{{ task_agents|length }}</strong> single-task agents active ·
+    Firebase:
+    {% if firebase_status.configured %}
+      <span class="badge badge-green" style="margin-left: 4px;"><span class="badge-dot"></span>Connected ({{ firebase_status.project_id }})</span>
+    {% else %}
+      <span class="badge badge-neutral" style="margin-left: 4px;"><span class="badge-dot"></span>Local Mode (Env keys optional)</span>
+    {% endif %}
+  </div>
+
+  <div class="page-action-buttons">
+    <button type="button" id="btn-enable-browser-notif" class="btn btn-secondary btn-sm">
+      Enable browser alerts
+    </button>
+    <button type="button" id="btn-firebase-sync" class="btn btn-secondary btn-sm">
+      Sync to Firebase
+    </button>
+    <button type="button" id="btn-run-all-agents" class="btn btn-primary btn-sm">
+      Run all agents
+    </button>
+  </div>
+</div>
+
+<!-- Single-Task Agents Grid -->
+<div class="agents-grid">
+  {% for agent in task_agents %}
+    <div class="card agent-card severity-{{ agent.severity }}" id="agent-card-{{ agent.key }}">
+      <div class="agent-card-top">
+        <div>
+          <div class="agent-task-pill">{{ agent.task_label }}</div>
+          <h3 class="agent-name">{{ agent.name }}</h3>
+          <div class="agent-role">{{ agent.role }}</div>
+        </div>
+        <span class="badge {% if agent.severity == 'danger' %}badge-rose{% elif agent.severity == 'warning' %}badge-amber{% elif agent.severity == 'success' %}badge-green{% else %}badge-cyan{% endif %}">
+          <span class="badge-dot"></span>
+          {% if agent.has_run %}Active{% else %}Ready{% endif %}
+        </span>
+      </div>
+
+      <p class="agent-summary" id="agent-summary-{{ agent.key }}">{{ agent.summary }}</p>
+
+      {% if agent.metrics %}
+        <div class="agent-metrics-row" id="agent-metrics-{{ agent.key }}">
+          {% for k, v in agent.metrics.items() %}
+            <div class="agent-metric-chip">
+              <span class="agent-metric-label">{{ k|replace('_', ' ') }}</span>
+              <strong class="agent-metric-val tabular-nums">{{ v }}</strong>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="agent-card-footer">
+        <span class="tabular-nums" style="font-size: 11.5px; color: var(--text-muted);" id="agent-time-{{ agent.key }}">
+          {% if agent.ran_at %}Last run: {{ agent.ran_at }}{% else %}Not run yet{% endif %}
+        </span>
+        <div class="agent-footer-actions">
+          <a href="{{ agent.target_url }}" class="btn btn-ghost btn-sm">Open task</a>
+          <button type="button" class="btn btn-secondary btn-sm btn-run-single-agent" data-agent="{{ agent.key }}">
+            Run agent
+          </button>
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+<!-- Firebase Cloud & Notification Center -->
+<div class="grid-equal-2col" style="margin-top: 24px;">
+  <!-- Firebase Cloud Sync & Push Card -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Firebase Authentication &amp; Cloud Sync</div>
+        <div class="card-subtitle">Cloud backup, cross-device state, and FCM push readiness</div>
+      </div>
+      {% if firebase_status.configured %}
+        <span class="badge badge-green"><span class="badge-dot"></span>Configured</span>
+      {% else %}
+        <span class="badge badge-amber"><span class="badge-dot"></span>Local Fallback</span>
+      {% endif %}
+    </div>
+
+    <div class="firebase-status-list">
+      <div class="firebase-status-row">
+        <span>Project ID</span>
+        <strong class="tabular-nums">{{ firebase_status.project_id or 'Not configured (using SQLite)' }}</strong>
+      </div>
+      <div class="firebase-status-row">
+        <span>Account Link</span>
+        <strong>{% if current_user and current_user.firebase_uid %}Linked ({{ current_user.firebase_uid[:10] }}…){% else %}Local Student Session{% endif %}</strong>
+      </div>
+      <div class="firebase-status-row">
+        <span>Last Cloud Sync</span>
+        <strong class="tabular-nums" id="firebase-last-sync">{{ (current_user.last_firebase_sync if current_user else None) or 'Never' }}</strong>
+      </div>
+    </div>
+
+    <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 14px; line-height: 1.55;">
+      Set <code>FIREBASE_API_KEY</code>, <code>FIREBASE_AUTH_DOMAIN</code>, <code>FIREBASE_PROJECT_ID</code>, and <code>FIREBASE_MESSAGING_SENDER_ID</code> environment variables to enable live Firestore sync and Firebase Cloud Messaging push delivery.
+    </p>
+  </div>
+
+  <!-- Notification Inbox Card -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Notification Center</div>
+        <div class="card-subtitle">Focus timer, Digital Wellbeing limits, and agent alerts</div>
+      </div>
+      <div class="page-action-buttons">
+        <button type="button" id="btn-test-notif" class="btn btn-secondary btn-sm">Send test alert</button>
+        <button type="button" id="btn-mark-all-read" class="btn btn-ghost btn-sm">Mark all read</button>
+      </div>
+    </div>
+
+    <div class="notification-feed" id="agents-notification-feed">
+      {% if notifications %}
+        {% for n in notifications %}
+          <div class="notification-item {% if not n.is_read %}is-unread{% endif %} severity-{{ n.severity }}">
+            <div class="notification-item-top">
+              <strong>{{ n.title }}</strong>
+              <span class="tabular-nums" style="font-size: 11px; color: var(--text-muted);">{{ n.created_at[5:16] }}</span>
+            </div>
+            <p class="notification-item-msg">{{ n.message }}</p>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div style="text-align: center; padding: 24px 0; color: var(--text-muted); font-size: 13px;">
+          No notifications yet. Run an agent or send a test alert.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('.btn-run-single-agent').forEach(function(btn) {
+    btn.addEventListener('click', async function() {
+      const key = btn.dataset.agent;
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Running...';
+      try {
+        const res = await fetch(`/api/agents/${key}/run`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success && data.result) {
+          const r = data.result;
+          const summaryEl = document.getElementById(`agent-summary-${key}`);
+          const timeEl = document.getElementById(`agent-time-${key}`);
+          if (summaryEl) summaryEl.textContent = r.summary;
+          if (timeEl) timeEl.textContent = 'Just now';
+          showToast(`${r.agent_name}: ${r.summary}`, 'success');
+          if (window.FocusNotifications) {
+            window.FocusNotifications.refresh();
+          }
+        }
+      } catch (err) {
+        showToast('Unable to run agent', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+  });
+
+  document.getElementById('btn-run-all-agents')?.addEventListener('click', async function() {
+    const btn = this;
+    btn.disabled = true;
+    btn.textContent = 'Running all...';
+    try {
+      const res = await fetch('/api/agents/run-all', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        showToast(`Executed ${data.results.length} single-task agents`, 'success');
+        setTimeout(() => window.location.reload(), 500);
+      }
+    } catch (err) {
+      showToast('Failed to run all agents', 'error');
+      btn.disabled = false;
+      btn.textContent = 'Run all agents';
+    }
+  });
+
+  document.getElementById('btn-firebase-sync')?.addEventListener('click', async function() {
+    const btn = this;
+    btn.disabled = true;
+    btn.textContent = 'Syncing...';
+    try {
+      const res = await fetch('/api/firebase/sync', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        if (window.FocusFirebase && window.FocusFirebase.isReady()) {
+          await window.FocusFirebase.saveSnapshot(data.snapshot);
+        }
+        const syncEl = document.getElementById('firebase-last-sync');
+        if (syncEl) syncEl.textContent = data.synced_at;
+        showToast(data.firebase_configured ? 'Synced to Firebase Cloud' : 'Snapshot prepared locally (add Firebase keys for cloud sync)', 'success');
+      }
+    } catch (err) {
+      showToast('Sync failed', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sync to Firebase';
+    }
+  });
+
+  document.getElementById('btn-test-notif')?.addEventListener('click', async function() {
+    const res = await fetch('/api/notifications/test', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      if (window.FocusNotifications) {
+        window.FocusNotifications.notifyBrowser('FocusLoop Alert', 'Real-time focus and Digital Wellbeing notifications are active.');
+        window.FocusNotifications.refresh();
+      }
+      showToast('Test notification dispatched', 'success');
+      setTimeout(() => window.location.reload(), 600);
+    }
+  });
+
+  document.getElementById('btn-mark-all-read')?.addEventListener('click', async function() {
+    await fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    if (window.FocusNotifications) window.FocusNotifications.refresh();
+    document.querySelectorAll('#agents-notification-feed .notification-item').forEach(el => el.classList.remove('is-unread'));
+    showToast('All notifications marked as read', 'info');
+  });
+
+  document.getElementById('btn-enable-browser-notif')?.addEventListener('click', async function() {
+    if (window.FocusNotifications) {
+      await window.FocusNotifications.requestPermission();
+    }
+  });
+});
+</script>
+{% endblock %}

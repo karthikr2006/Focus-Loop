@@ -8,7 +8,7 @@
 
 <div class="grid-2col">
   <!-- Left Column: The Interactive Countdown Timer -->
-  <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 460px;">
+  <div class="card timer-hero-card">
     
     <!-- Presets -->
     <div class="timer-presets" style="margin-bottom: 24px;">
@@ -58,11 +58,12 @@
       </button>
     </div>
 
-    <!-- Active Distraction Log Prompt -->
+    <!-- Automated Interruption Guard Status -->
     <div style="margin-top: 4px; display: flex; align-items: center;">
-      <button id="btn-log-session-distraction" class="btn btn-danger btn-sm" type="button">
-        <span>Log distraction</span>
-      </button>
+      <span class="badge badge-cyan">
+        <span class="badge-dot"></span>
+        Auto-sync &amp; distraction guard active
+      </span>
     </div>
 
   </div>
@@ -78,7 +79,7 @@
       <p style="font-size: 13px; color: var(--text-secondary); margin-top: 8px; line-height: 1.65;">
         1. Place your phone out of reach.<br>
         2. Close non-study browser tabs.<br>
-        3. Record interruptions with <strong>Log distraction</strong> to track triggers.
+        3. Device telemetry automatically logs distracting app switches and enforces your app limits.
       </p>
     </div>
 

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy - FocusLoop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="legal-shell">
+    <header class="legal-header">
+      <a href="{{ url_for('dashboard') if session.get('user_id') else url_for('login') }}" class="brand-link">
+        <span class="brand-logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none" width="22" height="22">
+            <path d="M16 4.5A11.5 11.5 0 1 1 4.5 16A8.75 8.75 0 0 1 22 16A6 6 0 0 1 16 22" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="16" cy="16" r="2.4" fill="currentColor"/>
+          </svg>
+        </span>
+        <span>FocusLoop</span>
+      </a>
+      <div class="legal-header-actions">
+        {% if session.get('user_id') %}
+          <a href="{{ url_for('dashboard') }}" class="btn btn-secondary btn-sm">Back to Dashboard</a>
+        {% else %}
+          <a href="{{ url_for('login') }}" class="btn btn-secondary btn-sm">Sign in</a>
+          <a href="{{ url_for('register') }}" class="btn btn-primary btn-sm">Create account</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <main class="legal-content">
+      <div class="card legal-hero-card">
+        <div class="legal-eyebrow">DATA GOVERNANCE &amp; TRUST</div>
+        <h1 class="legal-title">FocusLoop Privacy Policy</h1>
+        <p class="legal-meta">
+          Effective Date: December 13, 2026 · Last Updated: December 13, 2026
+        </p>
+        <p class="legal-lead">
+          FocusLoop is built for students to understand attention patterns, enforce healthy Digital Wellbeing app limits, and recover deep study focus without invasive tracking or advertising telemetry.
+        </p>
+      </div>
+
+      <div class="legal-sections">
+        <section class="card">
+          <h2 class="legal-section-title">1. Information We Collect</h2>
+          <p class="legal-text">
+            We only collect data you actively provide or authorize inside FocusLoop:
+          </p>
+          <ul class="legal-list">
+            <li><strong>Account Information:</strong> Username, optional email address, and salted password hash (or Firebase Authentication UID if you choose Google/Firebase sign-in).</li>
+            <li><strong>Study &amp; Distraction Logs:</strong> Focus timer session durations, completion/interruption status, distraction categories, and optional user notes.</li>
+            <li><strong>Digital Wellbeing &amp; Screen-Time Data:</strong> Daily app usage minutes/hours, app categories, and user-configured daily time limits or blocked domain rules.</li>
+            <li><strong>Notification Preferences:</strong> Optional browser notification permissions and Firebase Cloud Messaging (FCM) device tokens when push alerts are enabled.</li>
+          </ul>
+        </section>
+
+        <section class="card">
+          <h2 class="legal-section-title">2. How Single-Task Agents &amp; Auto-Blocker Use Your Data</h2>
+          <p class="legal-text">
+            FocusLoop processes your telemetry through isolated single-task agents (Focus Coach, Screen Time Auditor, App Blocker Enforcer, Distraction Guard, Recovery Strategist, Weekly Reporter, and Notification Dispatcher) solely to:
+          </p>
+          <ul class="legal-list">
+            <li>Calculate remaining daily app time budgets and automatically block or warn when Digital Wellbeing thresholds are reached.</li>
+            <li>Identify peak distraction windows and generate actionable study recovery recommendations.</li>
+            <li>Deliver timely in-app and browser notifications for completed study sprints and limit alerts.</li>
+          </ul>
+          <p class="legal-text" style="margin-top: 10px;">
+            Your personal study logs and screen-time histories are never sold, rented, or used for third-party behavioral advertising.
+          </p>
+        </section>
+
+        <section class="card">
+          <h2 class="legal-section-title">3. Storage, Firebase Sync &amp; Security</h2>
+          <p class="legal-text">
+            By default, FocusLoop stores all records locally in an SQLite database (`focusloop.db`). Passwords are protected with salted cryptographic hashing (`werkzeug.security`). If Firebase is configured for your deployment, optional Firebase Authentication, Cloud Firestore backup snapshots, and Firebase Cloud Messaging (FCM) operate over encrypted HTTPS connections and are scoped strictly to your authenticated user ID.
+          </p>
+        </section>
+
+        <section class="card">
+          <h2 class="legal-section-title">4. Your Controls &amp; Data Rights</h2>
+          <ul class="legal-list">
+            <li><strong>Edit or Pause Limits:</strong> You can modify, pause, or delete any app time limit at any time from the App Blocker screen.</li>
+            <li><strong>Export Your Data:</strong> Export your active blocklists (`JSON` or `hosts` format) and cloud snapshot directly from FocusLoop.</li>
+            <li><strong>Revoke Notifications:</strong> Disable browser push notifications or pause in-app alert rules at any time.</li>
+            <li><strong>Account &amp; Log Deletion:</strong> Removing your account cascades deletion across all associated sessions, screen-time records, limits, notifications, and agent runs.</li>
+          </ul>
+        </section>
+
+        <section class="card">
+          <h2 class="legal-section-title">5. Contact &amp; Updates</h2>
+          <p class="legal-text">
+            If this privacy policy is updated to reflect new capabilities (such as additional Firebase sync options or OS blocker integrations), the revision date at the top of this page will be updated accordingly.
+          </p>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

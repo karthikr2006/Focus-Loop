@@ -55,39 +55,43 @@
 </div>
 
 <div class="grid-2col">
-  <!-- Distraction Log Form -->
+  <!-- Automated Distraction Detector -->
   <div class="card">
     <div class="card-header">
       <div>
         <div class="card-title">
-          <span>Log distraction</span>
+          <span>Automated Distraction Detector</span>
         </div>
-        <div class="card-subtitle">Record what interrupted your focus</div>
+        <div class="card-subtitle">Automatically logs distracting app switches from device telemetry</div>
+      </div>
+      {% if device_state and device_state.auto_sync_enabled %}
+        <span class="badge badge-green"><span class="badge-dot"></span>Auto-Detecting</span>
+      {% else %}
+        <span class="badge badge-neutral"><span class="badge-dot"></span>Paused</span>
+      {% endif %}
+    </div>
+
+    <div class="firebase-status-list">
+      <div class="firebase-status-row">
+        <span>Monitored Device</span>
+        <strong>{{ (device_state.device_name if device_state else None) or 'Local Device' }}</strong>
+      </div>
+      <div class="firebase-status-row">
+        <span>Current Foreground App</span>
+        <strong>{{ (device_state.last_active_app if device_state else None) or 'Desktop' }}</strong>
+      </div>
+      <div class="firebase-status-row">
+        <span>Last Telemetry Scan</span>
+        <strong class="tabular-nums">{{ (device_state.last_synced_at if device_state else None) or 'Pending' }}</strong>
       </div>
     </div>
 
-    <form method="POST" action="{{ url_for('distractions') }}">
-      <div class="form-group">
-        <label class="form-label" for="dist-cat">Category</label>
-        <select id="dist-cat" name="distraction_category" class="form-control" required>
-          <option value="Social Media">Social Media (Instagram, TikTok, Twitter/X, Reddit, Snapchat)</option>
-          <option value="Messaging">Messaging (WhatsApp, Discord, Slack, Telegram, SMS)</option>
-          <option value="Entertainment">Entertainment (YouTube Videos, Twitch, Streaming, Gaming)</option>
-          <option value="Others">Others (Impulsive browsing, Daydreaming, Snack breaks)</option>
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" for="dist-reason">Trigger / reason</label>
-        <textarea id="dist-reason" name="reason" class="form-control" placeholder="Group chat notification during review" required></textarea>
-      </div>
-
-      <div style="display: flex; justify-content: flex-end;">
-        <button type="submit" class="btn btn-primary">
-          <span>Log distraction</span>
-        </button>
-      </div>
-    </form>
+    <div class="card-footer-cta">
+      <form method="POST" action="{{ url_for('device_sync_now_form') }}" style="display: inline;">
+        <button type="submit" class="btn btn-primary btn-sm">Scan device now</button>
+      </form>
+      <a href="{{ url_for('blocker_view') }}" class="btn btn-secondary btn-sm">Configure app limits →</a>
+    </div>
   </div>
 
   <!-- Distraction Category Breakdown Overview -->
@@ -111,7 +115,7 @@
       {% endfor %}
     </div>
 
-    <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;">
+    <div class="card-footer-cta">
       <span style="font-size: 12px; color: var(--text-secondary);">Recovery steps based on your logs</span>
       <a href="{{ url_for('recommendations_view') }}" class="btn btn-secondary btn-sm">View strategies →</a>
     </div>

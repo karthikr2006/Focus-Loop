@@ -92,6 +92,105 @@ def init_db():
         )
     """)
 
+    # 6. App Time Limits Table (Digital Wellbeing Auto-Blocker)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS app_limits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            app_name TEXT NOT NULL,
+            app_category TEXT NOT NULL,
+            daily_limit_minutes INTEGER NOT NULL,
+            domains TEXT DEFAULT '',
+            is_enabled INTEGER DEFAULT 1,
+            is_blocked INTEGER DEFAULT 0,
+            last_blocked_at TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            UNIQUE(user_id, app_name)
+        )
+    """)
+
+    # 7. Auto-Block Events Audit Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS block_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            limit_id INTEGER,
+            app_name TEXT NOT NULL,
+            used_minutes REAL NOT NULL,
+            limit_minutes INTEGER NOT NULL,
+            action TEXT NOT NULL CHECK(action IN ('auto_blocked', 'unblocked')),
+            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (limit_id) REFERENCES app_limits(id) ON DELETE SET NULL
+        )
+    """)
+
+    # Safe migrations for existing screentime table
+    st_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(screentime)").fetchall()}
+    if "app_name" not in st_cols:
+        cursor.execute("ALTER TABLE screentime ADD COLUMN app_name TEXT DEFAULT ''")
+    if "source" not in st_cols:
+        cursor.execute("ALTER TABLE screentime ADD COLUMN source TEXT DEFAULT 'manual'")
+
+    # 8. Notifications Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            category TEXT DEFAULT 'system',
+            severity TEXT DEFAULT 'info' CHECK(severity IN ('info', 'success', 'warning', 'danger')),
+            action_url TEXT DEFAULT '',
+            is_read INTEGER DEFAULT 0,
+            dedup_key TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+
+    # 9. Single-Task Agent Runs Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS agent_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            agent_key TEXT NOT NULL,
+            agent_name TEXT NOT NULL,
+            status TEXT DEFAULT 'completed',
+            summary TEXT NOT NULL,
+            details_json TEXT NOT NULL,
+            ran_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+
+    # 10. Automated Device Sync State Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS device_sync_state (
+            user_id INTEGER PRIMARY KEY,
+            auto_sync_enabled INTEGER DEFAULT 1,
+            sync_interval_seconds INTEGER DEFAULT 15,
+            device_name TEXT DEFAULT 'Local Device',
+            last_active_app TEXT DEFAULT '',
+            last_active_category TEXT DEFAULT '',
+            last_window_title TEXT DEFAULT '',
+            last_synced_at TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+
+    # Safe migrations for users table (Firebase Auth & Push Notifications)
+    user_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(users)").fetchall()}
+    if "firebase_uid" not in user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN firebase_uid TEXT DEFAULT ''")
+    if "email" not in user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''")
+    if "fcm_token" not in user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN fcm_token TEXT DEFAULT ''")
+    if "last_firebase_sync" not in user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN last_firebase_sync TIMESTAMP")
+
     conn.commit()
     conn.close()
 
@@ -103,8 +202,24 @@ def seed_demo_user_if_needed():
 
     user = cursor.execute("SELECT id FROM users WHERE username = 'student'").fetchone()
     if user:
+        demo_id = user["id"]
+        has_limits = cursor.execute("SELECT 1 FROM app_limits WHERE user_id = ? LIMIT 1", (demo_id,)).fetchone()
+        has_events = cursor.execute("SELECT 1 FROM block_events WHERE user_id = ? LIMIT 1", (demo_id,)).fetchone()
+        if not has_limits and not has_events:
+            sample_limits = [
+                ("Instagram", "Social Media", 60, "instagram.com", 1),
+                ("TikTok", "Social Media", 45, "tiktok.com", 1),
+                ("YouTube", "Entertainment", 75, "youtube.com", 1),
+                ("Discord", "Messaging", 60, "discord.com", 1),
+            ]
+            for app_name, cat, limit_mins, domains, enabled in sample_limits:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO app_limits (user_id, app_name, app_category, daily_limit_minutes, domains, is_enabled)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (demo_id, app_name, cat, limit_mins, domains, enabled))
+            conn.commit()
         conn.close()
-        return user["id"]
+        return demo_id
 
     # Create demo student
     hashed = generate_password_hash("focus123")
@@ -241,6 +356,19 @@ def seed_demo_user_if_needed():
             VALUES (?, ?, ?, ?, 'active')
         """, (user_id, text, cat, prio))
 
+    # Seed Sample Digital Wellbeing App Time Limits
+    sample_limits = [
+        ("Instagram", "Social Media", 60, "instagram.com", 1),
+        ("TikTok", "Social Media", 45, "tiktok.com", 1),
+        ("YouTube", "Entertainment", 75, "youtube.com", 1),
+        ("Discord", "Messaging", 60, "discord.com", 1),
+    ]
+    for app_name, cat, limit_mins, domains, enabled in sample_limits:
+        cursor.execute("""
+            INSERT OR IGNORE INTO app_limits (user_id, app_name, app_category, daily_limit_minutes, domains, is_enabled)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (user_id, app_name, cat, limit_mins, domains, enabled))
+
     conn.commit()
     conn.close()
     return user_id
@@ -276,22 +404,103 @@ def authenticate_user(username, password):
 def get_user_by_id(user_id):
     """Retrieves user by ID."""
     conn = get_db_connection()
-    user = conn.execute("SELECT id, username, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+    user = conn.execute(
+        "SELECT id, username, email, firebase_uid, fcm_token, last_firebase_sync, created_at FROM users WHERE id = ?",
+        (user_id,)
+    ).fetchone()
     conn.close()
     return user
 
 
+def get_or_create_firebase_user(firebase_uid, email="", display_name=""):
+    """Finds or provisions a local user record linked to a Firebase UID."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    user = cursor.execute(
+        "SELECT id, username, email, firebase_uid FROM users WHERE firebase_uid = ?",
+        (firebase_uid,)
+    ).fetchone()
+    if user:
+        conn.close()
+        return dict(user)
+
+    base_name = (display_name or (email.split("@")[0] if email else "student") or "student").strip()
+    base_name = "".join(ch for ch in base_name if ch.isalnum() or ch in ("_", "-", "."))[:24] or "firebase_user"
+    candidate = base_name
+    suffix = 1
+    while cursor.execute("SELECT 1 FROM users WHERE username = ?", (candidate,)).fetchone():
+        candidate = f"{base_name[:20]}_{suffix}"
+        suffix += 1
+
+    hashed = generate_password_hash(os.urandom(16).hex())
+    cursor.execute("""
+        INSERT INTO users (username, password_hash, firebase_uid, email)
+        VALUES (?, ?, ?, ?)
+    """, (candidate, hashed, firebase_uid, email))
+    conn.commit()
+    new_id = cursor.lastrowid
+    conn.close()
+    return {"id": new_id, "username": candidate, "email": email, "firebase_uid": firebase_uid}
+
+
+def update_user_fcm_token(user_id, fcm_token):
+    """Stores the browser/device Firebase Cloud Messaging token for push notifications."""
+    conn = get_db_connection()
+    conn.execute("UPDATE users SET fcm_token = ? WHERE id = ?", (fcm_token.strip(), user_id))
+    conn.commit()
+    conn.close()
+
+
+def mark_user_firebase_synced(user_id):
+    """Updates last_firebase_sync timestamp for a user."""
+    conn = get_db_connection()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute("UPDATE users SET last_firebase_sync = ? WHERE id = ?", (now_str, user_id))
+    conn.commit()
+    conn.close()
+    return now_str
+
+
 # ScreenTime Helpers
-def log_screentime(user_id, date, total_hours, app_category, notes=""):
+def log_screentime(user_id, date, total_hours, app_category, notes="", app_name="", source="manual"):
     """Inserts a daily screen-time entry."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO screentime (user_id, date, total_hours, app_category, notes)
-        VALUES (?, ?, ?, ?, ?)
-    """, (user_id, date, float(total_hours), app_category, notes))
+        INSERT INTO screentime (user_id, date, total_hours, app_category, notes, app_name, source)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (user_id, date, float(total_hours), app_category, notes, app_name.strip(), source))
     conn.commit()
     entry_id = cursor.lastrowid
+    conn.close()
+    return entry_id
+
+
+def upsert_digital_wellbeing_screentime(user_id, date, app_name, total_hours, app_category, notes=""):
+    """Replaces or inserts a cumulative Digital Wellbeing entry for a given date and app."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    clean_app = app_name.strip()
+    existing = cursor.execute("""
+        SELECT id FROM screentime
+        WHERE user_id = ? AND date = ? AND LOWER(app_name) = LOWER(?) AND source = 'digital_wellbeing'
+    """, (user_id, date, clean_app)).fetchone()
+
+    if existing:
+        cursor.execute("""
+            UPDATE screentime
+            SET total_hours = ?, app_category = ?, notes = ?
+            WHERE id = ?
+        """, (float(total_hours), app_category, notes, existing["id"]))
+        entry_id = existing["id"]
+    else:
+        cursor.execute("""
+            INSERT INTO screentime (user_id, date, total_hours, app_category, notes, app_name, source)
+            VALUES (?, ?, ?, ?, ?, ?, 'digital_wellbeing')
+        """, (user_id, date, float(total_hours), app_category, notes, clean_app))
+        entry_id = cursor.lastrowid
+
+    conn.commit()
     conn.close()
     return entry_id
 
@@ -407,3 +616,335 @@ def update_recommendation_status(rec_id, user_id, status):
     """, (status, rec_id, user_id))
     conn.commit()
     conn.close()
+
+
+# App Time Limits & Auto-Blocker Helpers
+def upsert_app_limit(user_id, app_name, app_category, daily_limit_minutes, domains=""):
+    """Creates or updates a daily screen-time limit for an app or category."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    clean_app = app_name.strip()
+    clean_domains = domains.strip()
+    limit_mins = max(1, int(daily_limit_minutes))
+
+    existing = cursor.execute("""
+        SELECT id FROM app_limits
+        WHERE user_id = ? AND LOWER(app_name) = LOWER(?)
+    """, (user_id, clean_app)).fetchone()
+
+    if existing:
+        cursor.execute("""
+            UPDATE app_limits
+            SET app_category = ?, daily_limit_minutes = ?, domains = ?, is_enabled = 1
+            WHERE id = ?
+        """, (app_category, limit_mins, clean_domains, existing["id"]))
+        limit_id = existing["id"]
+    else:
+        cursor.execute("""
+            INSERT INTO app_limits (user_id, app_name, app_category, daily_limit_minutes, domains, is_enabled)
+            VALUES (?, ?, ?, ?, ?, 1)
+        """, (user_id, clean_app, app_category, limit_mins, clean_domains))
+        limit_id = cursor.lastrowid
+
+    conn.commit()
+    conn.close()
+    return limit_id
+
+
+def get_user_app_limits(user_id):
+    """Returns all app time limit rules for a user."""
+    conn = get_db_connection()
+    rows = conn.execute("""
+        SELECT * FROM app_limits
+        WHERE user_id = ?
+        ORDER BY is_blocked DESC, is_enabled DESC, app_name ASC
+    """, (user_id,)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def toggle_app_limit(limit_id, user_id):
+    """Toggles an app limit rule between enabled and disabled. Returns new state or None."""
+    conn = get_db_connection()
+    row = conn.execute(
+        "SELECT id, is_enabled FROM app_limits WHERE id = ? AND user_id = ?",
+        (limit_id, user_id)
+    ).fetchone()
+    if not row:
+        conn.close()
+        return None
+    new_state = 0 if row["is_enabled"] else 1
+    conn.execute(
+        "UPDATE app_limits SET is_enabled = ?, is_blocked = CASE WHEN ? = 0 THEN 0 ELSE is_blocked END WHERE id = ?",
+        (new_state, new_state, limit_id)
+    )
+    conn.commit()
+    conn.close()
+    return bool(new_state)
+
+
+def delete_app_limit(limit_id, user_id):
+    """Deletes an app limit rule."""
+    conn = get_db_connection()
+    conn.execute("DELETE FROM app_limits WHERE id = ? AND user_id = ?", (limit_id, user_id))
+    conn.commit()
+    conn.close()
+
+
+def set_app_limit_block_state(limit_id, is_blocked):
+    """Updates the persisted block status on an app limit row."""
+    conn = get_db_connection()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if is_blocked:
+        conn.execute("""
+            UPDATE app_limits
+            SET is_blocked = 1, last_blocked_at = ?
+            WHERE id = ?
+        """, (now_str, limit_id))
+    else:
+        conn.execute("""
+            UPDATE app_limits
+            SET is_blocked = 0
+            WHERE id = ?
+        """, (limit_id,))
+    conn.commit()
+    conn.close()
+
+
+def log_block_event(user_id, limit_id, app_name, used_minutes, limit_minutes, action):
+    """Records an automatic block or unblock event."""
+    conn = get_db_connection()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute("""
+        INSERT INTO block_events (user_id, limit_id, app_name, used_minutes, limit_minutes, action, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (user_id, limit_id, app_name, round(float(used_minutes), 1), int(limit_minutes), action, now_str))
+    conn.commit()
+    conn.close()
+
+
+def get_user_block_events(user_id, limit=25):
+    """Retrieves recent auto-block events."""
+    conn = get_db_connection()
+    rows = conn.execute("""
+        SELECT * FROM block_events
+        WHERE user_id = ?
+        ORDER BY timestamp DESC, id DESC
+        LIMIT ?
+    """, (user_id, limit)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+# Notifications Helpers
+def create_notification(user_id, title, message, category="system", severity="info", action_url="", dedup_key=""):
+    """Creates a notification, skipping duplicates within the same day if dedup_key is provided."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    today_prefix = datetime.now().strftime("%Y-%m-%d")
+
+    if dedup_key:
+        existing = cursor.execute("""
+            SELECT id FROM notifications
+            WHERE user_id = ? AND dedup_key = ? AND created_at LIKE ?
+            LIMIT 1
+        """, (user_id, dedup_key, f"{today_prefix}%")).fetchone()
+        if existing:
+            conn.close()
+            return existing["id"]
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cursor.execute("""
+        INSERT INTO notifications (user_id, title, message, category, severity, action_url, is_read, dedup_key, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+    """, (user_id, title, message, category, severity, action_url, dedup_key, now_str))
+    conn.commit()
+    nid = cursor.lastrowid
+    conn.close()
+    return nid
+
+
+def get_user_notifications(user_id, limit=30):
+    """Returns latest notifications for a user."""
+    conn = get_db_connection()
+    rows = conn.execute("""
+        SELECT * FROM notifications
+        WHERE user_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+    """, (user_id, limit)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_unread_notification_count(user_id):
+    """Returns unread notification count for a user."""
+    conn = get_db_connection()
+    row = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND is_read = 0",
+        (user_id,)
+    ).fetchone()
+    conn.close()
+    return int(row["cnt"]) if row else 0
+
+
+def mark_notification_read(notif_id, user_id):
+    """Marks one notification as read."""
+    conn = get_db_connection()
+    conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", (notif_id, user_id))
+    conn.commit()
+    conn.close()
+
+
+def mark_all_notifications_read(user_id):
+    """Marks all notifications for a user as read."""
+    conn = get_db_connection()
+    conn.execute("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0", (user_id,))
+    conn.commit()
+    conn.close()
+
+
+# Single-Task Agent Run Helpers
+def save_agent_run(user_id, agent_key, agent_name, summary, details_json, status="completed"):
+    """Persists an individual task agent execution result."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cursor.execute("""
+        INSERT INTO agent_runs (user_id, agent_key, agent_name, status, summary, details_json, ran_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (user_id, agent_key, agent_name, status, summary, details_json, now_str))
+    conn.commit()
+    rid = cursor.lastrowid
+    conn.close()
+    return rid
+
+
+def get_latest_agent_runs(user_id):
+    """Returns a dict mapping agent_key -> latest run record for a user."""
+    conn = get_db_connection()
+    rows = conn.execute("""
+        SELECT ar.*
+        FROM agent_runs ar
+        INNER JOIN (
+            SELECT agent_key, MAX(id) AS max_id
+            FROM agent_runs
+            WHERE user_id = ?
+            GROUP BY agent_key
+        ) latest ON ar.id = latest.max_id
+        ORDER BY ar.ran_at DESC
+    """, (user_id,)).fetchall()
+    conn.close()
+    return {row["agent_key"]: dict(row) for row in rows}
+
+
+def export_user_snapshot(user_id):
+    """Exports a user's productivity snapshot for Firebase Firestore cloud sync."""
+    return {
+        "screentime": get_user_screentime(user_id, days=14),
+        "study_sessions": get_user_study_sessions(user_id, days=14),
+        "distractions": get_user_distractions(user_id, limit=50),
+        "app_limits": get_user_app_limits(user_id),
+        "recommendations": get_user_recommendations(user_id, active_only=False),
+        "synced_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+# Automated Device Telemetry Helpers
+def get_device_sync_state(user_id):
+    """Returns or initializes the automated device sync state for a user."""
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM device_sync_state WHERE user_id = ?", (user_id,)).fetchone()
+    if not row:
+        import platform
+        dev_name = f"{platform.system() or 'Local'} Device"
+        conn.execute("""
+            INSERT INTO device_sync_state (user_id, auto_sync_enabled, sync_interval_seconds, device_name)
+            VALUES (?, 1, 15, ?)
+        """, (user_id, dev_name))
+        conn.commit()
+        row = conn.execute("SELECT * FROM device_sync_state WHERE user_id = ?", (user_id,)).fetchone()
+    conn.close()
+    return dict(row)
+
+
+def update_device_sync_state(user_id, **fields):
+    """Updates automated device sync settings or latest telemetry metadata."""
+    get_device_sync_state(user_id)
+    allowed = {
+        "auto_sync_enabled",
+        "sync_interval_seconds",
+        "device_name",
+        "last_active_app",
+        "last_active_category",
+        "last_window_title",
+        "last_synced_at",
+    }
+    updates = {k: v for k, v in fields.items() if k in allowed}
+    if not updates:
+        return get_device_sync_state(user_id)
+
+    set_clause = ", ".join(f"{k} = ?" for k in updates.keys())
+    values = list(updates.values()) + [user_id]
+    conn = get_db_connection()
+    conn.execute(f"UPDATE device_sync_state SET {set_clause} WHERE user_id = ?", values)
+    conn.commit()
+    conn.close()
+    return get_device_sync_state(user_id)
+
+
+def accumulate_device_screentime(user_id, date, app_name, app_category, seconds_elapsed, notes="Auto-synced from device"):
+    """
+    Adds foreground seconds to today's automated device screen-time record for (date, app_name).
+    Creates one aggregated row per app per day with source='device_auto'.
+    """
+    delta_hours = max(0.0, float(seconds_elapsed)) / 3600.0
+    if delta_hours <= 0:
+        return None
+
+    clean_app = app_name.strip()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    existing = cursor.execute("""
+        SELECT id, total_hours FROM screentime
+        WHERE user_id = ? AND date = ? AND LOWER(app_name) = LOWER(?) AND source = 'device_auto'
+        LIMIT 1
+    """, (user_id, date, clean_app)).fetchone()
+
+    if existing:
+        new_hours = round(float(existing["total_hours"]) + delta_hours, 4)
+        cursor.execute("""
+            UPDATE screentime
+            SET total_hours = ?, app_category = ?, notes = ?
+            WHERE id = ?
+        """, (new_hours, app_category, notes, existing["id"]))
+        entry_id = existing["id"]
+    else:
+        cursor.execute("""
+            INSERT INTO screentime (user_id, date, total_hours, app_category, notes, app_name, source)
+            VALUES (?, ?, ?, ?, ?, ?, 'device_auto')
+        """, (user_id, date, round(delta_hours, 4), app_category, notes, clean_app))
+        entry_id = cursor.lastrowid
+
+    conn.commit()
+    conn.close()
+    return entry_id
+
+
+def log_auto_distraction_with_cooldown(user_id, category, reason, cooldown_minutes=10):
+    """
+    Logs an automatically detected distraction event if the same reason wasn't
+    already recorded within the cooldown window.
+    """
+    conn = get_db_connection()
+    cutoff = (datetime.now() - timedelta(minutes=cooldown_minutes)).strftime("%Y-%m-%d %H:%M:%S")
+    recent = conn.execute("""
+        SELECT id FROM distractions
+        WHERE user_id = ? AND distraction_category = ? AND reason = ? AND timestamp >= ?
+        LIMIT 1
+    """, (user_id, category, reason, cutoff)).fetchone()
+    conn.close()
+
+    if recent:
+        return None
+    return log_distraction(user_id, category, reason, session_id=None)

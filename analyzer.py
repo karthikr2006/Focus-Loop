@@ -6,7 +6,17 @@ and generating personalized focus recovery strategies.
 
 from datetime import datetime, timedelta
 import collections
-from database import get_db_connection, save_recommendation
+import csv
+import io
+import json
+from database import (
+    get_db_connection,
+    save_recommendation,
+    get_user_app_limits,
+    set_app_limit_block_state,
+    log_block_event,
+    get_user_block_events,
+)
 
 
 def analyze_distraction_patterns(user_id):
@@ -353,3 +363,298 @@ def get_weekly_progress_data(user_id):
         "total_screentime_hours": total_week_screentime,
         "week_label": f"{monday_start.strftime('%b %d')} - {(monday_start + timedelta(days=6)).strftime('%b %d, %Y')}"
     }
+
+
+# ==========================================
+# Digital Wellbeing Calculation & Auto-Blocker
+# ==========================================
+
+APP_CATEGORY_MAP = {
+    "instagram": "Social Media",
+    "tiktok": "Social Media",
+    "reddit": "Social Media",
+    "twitter": "Social Media",
+    "x": "Social Media",
+    "snapchat": "Social Media",
+    "facebook": "Social Media",
+    "threads": "Social Media",
+    "whatsapp": "Messaging",
+    "discord": "Messaging",
+    "telegram": "Messaging",
+    "slack": "Messaging",
+    "messages": "Messaging",
+    "messenger": "Messaging",
+    "youtube": "Entertainment",
+    "netflix": "Entertainment",
+    "twitch": "Entertainment",
+    "spotify": "Entertainment",
+    "prime video": "Entertainment",
+    "disney+": "Entertainment",
+    "valorant": "Gaming",
+    "steam": "Gaming",
+    "roblox": "Gaming",
+    "minecraft": "Gaming",
+    "notion": "Productive",
+    "vs code": "Productive",
+    "vscode": "Productive",
+    "anki": "Productive",
+    "google docs": "Productive",
+}
+
+APP_DOMAIN_MAP = {
+    "instagram": "instagram.com",
+    "tiktok": "tiktok.com",
+    "reddit": "reddit.com",
+    "twitter": "x.com, twitter.com",
+    "x": "x.com",
+    "snapchat": "snapchat.com",
+    "facebook": "facebook.com",
+    "threads": "threads.net",
+    "whatsapp": "web.whatsapp.com",
+    "discord": "discord.com",
+    "telegram": "web.telegram.org",
+    "slack": "slack.com",
+    "youtube": "youtube.com",
+    "netflix": "netflix.com",
+    "twitch": "twitch.tv",
+    "spotify": "open.spotify.com",
+}
+
+
+def infer_app_category(app_name):
+    """Infers a FocusLoop screen-time category from an app name."""
+    key = (app_name or "").strip().lower()
+    if key in APP_CATEGORY_MAP:
+        return APP_CATEGORY_MAP[key]
+    for known, cat in APP_CATEGORY_MAP.items():
+        if known in key:
+            return cat
+    return "Others"
+
+
+def infer_app_domains(app_name):
+    """Infers default web domains for common distracting apps."""
+    key = (app_name or "").strip().lower()
+    if key in APP_DOMAIN_MAP:
+        return APP_DOMAIN_MAP[key]
+    for known, dom in APP_DOMAIN_MAP.items():
+        if known in key:
+            return dom
+    return ""
+
+
+def calculate_digital_wellbeing_usage(user_id, target_date=None):
+    """
+    Calculates daily screen-time totals from Digital Wellbeing / logged screen-time entries.
+    Returns total minutes, per-category minutes, per-app minutes, and unattributed category minutes.
+    """
+    if not target_date:
+        target_date = datetime.now().strftime("%Y-%m-%d")
+
+    conn = get_db_connection()
+    rows = conn.execute("""
+        SELECT id, date, total_hours, app_category, notes, app_name, source
+        FROM screentime
+        WHERE user_id = ? AND date = ?
+        ORDER BY id DESC
+    """, (user_id, target_date)).fetchall()
+    conn.close()
+
+    total_minutes = 0.0
+    by_category = collections.defaultdict(float)
+    unattributed_by_category = collections.defaultdict(float)
+    by_app = collections.defaultdict(float)
+    entries = []
+
+    for r in rows:
+        mins = round(float(r["total_hours"]) * 60.0, 1)
+        cat = r["app_category"] or "Others"
+        app_name = (r["app_name"] or "").strip()
+
+        total_minutes += mins
+        by_category[cat] += mins
+        if app_name:
+            by_app[app_name.lower()] += mins
+        else:
+            unattributed_by_category[cat] += mins
+
+        entry = dict(r)
+        entry["minutes"] = mins
+        entries.append(entry)
+
+    return {
+        "date": target_date,
+        "total_minutes_today": round(total_minutes, 1),
+        "total_hours_today": round(total_minutes / 60.0, 2),
+        "by_category": {k: round(v, 1) for k, v in by_category.items()},
+        "unattributed_by_category": {k: round(v, 1) for k, v in unattributed_by_category.items()},
+        "by_app": {k: round(v, 1) for k, v in by_app.items()},
+        "entries": entries,
+    }
+
+
+def evaluate_app_blocks(user_id, target_date=None):
+    """
+    Evaluates all user-configured time limits against today's Digital Wellbeing screen time.
+    Automatically blocks or unblocks apps when usage crosses the configured threshold.
+    """
+    usage = calculate_digital_wellbeing_usage(user_id, target_date=target_date)
+    limits = get_user_app_limits(user_id)
+
+    evaluated_rules = []
+    blocked_apps = []
+    newly_blocked = []
+
+    for rule in limits:
+        app_name = rule["app_name"].strip()
+        app_key = app_name.lower()
+        cat = rule["app_category"]
+        limit_mins = max(1, int(rule["daily_limit_minutes"]))
+        is_enabled = bool(rule["is_enabled"])
+        prev_blocked = bool(rule["is_blocked"])
+
+        if app_key == cat.lower():
+            used_mins = usage["by_category"].get(cat, 0.0)
+        else:
+            used_mins = usage["by_app"].get(app_key, 0.0) + usage["unattributed_by_category"].get(cat, 0.0)
+
+        used_mins = round(used_mins, 1)
+        remaining_mins = round(max(0.0, limit_mins - used_mins), 1)
+        usage_pct = round(min(100.0, (used_mins / limit_mins) * 100.0), 1)
+
+        should_block = is_enabled and used_mins >= limit_mins
+
+        if should_block != prev_blocked:
+            set_app_limit_block_state(rule["id"], should_block)
+            action = "auto_blocked" if should_block else "unblocked"
+            log_block_event(user_id, rule["id"], app_name, used_mins, limit_mins, action)
+            if should_block:
+                newly_blocked.append(app_name)
+
+        if not is_enabled:
+            status = "disabled"
+        elif should_block:
+            status = "blocked"
+        elif usage_pct >= 80.0:
+            status = "warning"
+        else:
+            status = "allowed"
+
+        evaluated = {
+            **rule,
+            "used_minutes": used_mins,
+            "remaining_minutes": remaining_mins,
+            "usage_pct": usage_pct,
+            "is_enabled": is_enabled,
+            "is_blocked": should_block,
+            "status": status,
+        }
+        evaluated_rules.append(evaluated)
+        if should_block:
+            blocked_apps.append(evaluated)
+
+    events = get_user_block_events(user_id, limit=15)
+
+    return {
+        "date": usage["date"],
+        "usage": usage,
+        "rules": evaluated_rules,
+        "blocked_apps": blocked_apps,
+        "blocked_count": len(blocked_apps),
+        "newly_blocked": newly_blocked,
+        "events": events,
+    }
+
+
+def parse_digital_wellbeing_payload(raw_text, default_date=None):
+    """
+    Parses Digital Wellbeing export/sync text in JSON or CSV format into normalized app usage records.
+    Accepted JSON:
+      {"date": "YYYY-MM-DD", "apps": [{"app_name": "Instagram", "minutes": 75, "category": "Social Media"}]}
+      or [{"app": "Instagram", "minutes": 75}]
+    Accepted CSV lines:
+      Instagram,Social Media,75
+      YouTube,45
+    """
+    if not default_date:
+        default_date = datetime.now().strftime("%Y-%m-%d")
+
+    text = (raw_text or "").strip()
+    if not text:
+        return []
+
+    records = []
+
+    # Attempt JSON parse first
+    if text.startswith("{") or text.startswith("["):
+        data = json.loads(text)
+        date_override = default_date
+        items = data
+        if isinstance(data, dict):
+            date_override = data.get("date") or default_date
+            items = data.get("apps") or data.get("usage") or data.get("records") or []
+
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            app_name = (item.get("app_name") or item.get("app") or item.get("name") or "").strip()
+            if not app_name:
+                continue
+            if "minutes" in item and item["minutes"] is not None:
+                minutes = float(item["minutes"])
+            elif "hours" in item and item["hours"] is not None:
+                minutes = float(item["hours"]) * 60.0
+            else:
+                continue
+            if minutes <= 0:
+                continue
+            cat = (item.get("category") or item.get("app_category") or "").strip() or infer_app_category(app_name)
+            records.append({
+                "date": item.get("date") or date_override,
+                "app_name": app_name,
+                "app_category": cat,
+                "minutes": round(minutes, 1),
+                "hours": round(minutes / 60.0, 2),
+                "notes": item.get("notes") or "Synced from Digital Wellbeing",
+            })
+        return records
+
+    # Parse CSV / line-separated entries
+    reader = csv.reader(io.StringIO(text))
+    for row in reader:
+        cells = [c.strip() for c in row if c is not None]
+        if not cells or len(cells) < 2:
+            continue
+        first_lower = cells[0].lower()
+        if first_lower in {"app", "app_name", "application", "name"}:
+            continue  # Skip header row
+
+        app_name = cells[0]
+        if len(cells) >= 3:
+            # Format: app_name, category, minutes
+            cat = cells[1] or infer_app_category(app_name)
+            try:
+                minutes = float(cells[2])
+            except ValueError:
+                continue
+        else:
+            # Format: app_name, minutes
+            cat = infer_app_category(app_name)
+            try:
+                minutes = float(cells[1])
+            except ValueError:
+                continue
+
+        if minutes <= 0 or minutes > 1440:
+            continue
+
+        records.append({
+            "date": default_date,
+            "app_name": app_name,
+            "app_category": cat,
+            "minutes": round(minutes, 1),
+            "hours": round(minutes / 60.0, 2),
+            "notes": "Imported from Digital Wellbeing CSV",
+        })
+
+    return records

@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+
+{% block title %}App Blocker - FocusLoop{% endblock %}
+{% block page_title %}Digital Wellbeing Auto-Blocker{% endblock %}
+{% block page_subtitle %}Automatically block distracting apps once Digital Wellbeing screen time reaches your limit{% endblock %}
+
+{% block content %}
+
+<!-- 4 Key Blocker Stat Cards -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Today's screen time</span>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ blocker.usage.total_minutes_today|int }}</div>
+      <div class="stat-unit">min ({{ blocker.usage.total_hours_today }}h)</div>
+    </div>
+    <div class="stat-footer">
+      <span>Digital Wellbeing · {{ blocker.date }}</span>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Active limits</span>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums">{{ blocker.rules|selectattr('is_enabled')|list|length }}</div>
+      <div class="stat-unit">of {{ blocker.rules|length }} rules</div>
+    </div>
+    <div class="stat-footer">
+      <span>Per-app &amp; category budgets</span>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Auto-blocked today</span>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value tabular-nums {% if blocker.blocked_count > 0 %}stat-trend-down{% else %}stat-trend-up{% endif %}">
+        {{ blocker.blocked_count }}
+      </div>
+      <div class="stat-unit">apps locked</div>
+    </div>
+    <div class="stat-footer">
+      {% if blocker.blocked_count > 0 %}
+        <span class="stat-trend-down">Limit reached</span>
+      {% else %}
+        <span class="stat-trend-up">Within daily limits</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-header">
+      <span>Enforced domains</span>
+    </div>
+    <div class="stat-body">
+      {% set ns = namespace(dom_count=0) %}
+      {% for b in blocker.blocked_apps %}
+        {% if b.domains %}
+          {% set ns.dom_count = ns.dom_count + (b.domains.split(',')|length) %}
+        {% endif %}
+      {% endfor %}
+      <div class="stat-value tabular-nums">{{ ns.dom_count }}</div>
+      <div class="stat-unit">blocked hosts</div>
+    </div>
+    <div class="stat-footer">
+      <a href="{{ url_for('api_blocker_export') }}" target="_blank" style="color: var(--accent-bright);">View JSON rules →</a>
+    </div>
+  </div>
+</div>
+
+{% if blocker.blocked_count > 0 %}
+<div class="card callout-card-accent" style="margin-bottom: 24px;">
+  <div class="page-action-strip" style="margin-bottom: 0;">
+    <div>
+      <div class="card-title" style="color: var(--accent-burgundy);">
+        <span>Auto-block active for {{ blocker.blocked_count }} application{% if blocker.blocked_count != 1 %}s{% endif %}</span>
+      </div>
+      <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
+        {% for b in blocker.blocked_apps %}
+          <strong>{{ b.app_name }}</strong> ({{ b.used_minutes|int }}m / {{ b.daily_limit_minutes }}m){% if not loop.last %}, {% endif %}
+        {% endfor %}
+        — locked until daily reset at 00:00.
+      </p>
+    </div>
+    <div class="page-action-buttons">
+      <a href="{{ url_for('api_blocker_export', format='hosts') }}" class="btn btn-secondary btn-sm">Download hosts list</a>
+      <a href="{{ url_for('timer') }}" class="btn btn-primary btn-sm">Start focus session →</a>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-2col">
+  <!-- Left Column: Limit Configuration & Digital Wellbeing Sync -->
+  <div style="display: flex; flex-direction: column; gap: 24px;">
+
+    <!-- Set Daily Time Limit Card -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">
+            <span>Set app time limit</span>
+          </div>
+          <div class="card-subtitle">Auto-block triggers when Digital Wellbeing usage hits your cap</div>
+        </div>
+      </div>
+
+      <!-- Quick App Chips -->
+      <div class="blocker-quick-chips" style="margin-bottom: 16px;">
+        <button type="button" class="preset-chip blocker-app-chip" data-app="Instagram" data-cat="Social Media" data-domains="instagram.com" data-mins="45">Instagram</button>
+        <button type="button" class="preset-chip blocker-app-chip" data-app="TikTok" data-cat="Social Media" data-domains="tiktok.com" data-mins="30">TikTok</button>
+        <button type="button" class="preset-chip blocker-app-chip" data-app="YouTube" data-cat="Entertainment" data-domains="youtube.com" data-mins="60">YouTube</button>
+        <button type="button" class="preset-chip blocker-app-chip" data-app="Discord" data-cat="Messaging" data-domains="discord.com" data-mins="45">Discord</button>
+        <button type="button" class="preset-chip blocker-app-chip" data-app="Reddit" data-cat="Social Media" data-domains="reddit.com" data-mins="30">Reddit</button>
+      </div>
+
+      <form method="POST" action="{{ url_for('blocker_save_limit') }}">
+        <div class="grid-equal-2col form-row-grid" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label class="form-label" for="limit-app-name">Application or category</label>
+            <input type="text" id="limit-app-name" name="app_name" class="form-control" placeholder="e.g. Instagram" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="limit-minutes">Daily limit (minutes)</label>
+            <input type="number" id="limit-minutes" name="daily_limit_minutes" min="1" max="1440" class="form-control" placeholder="45" value="45" required>
+          </div>
+        </div>
+
+        <div class="grid-equal-2col form-row-grid" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label class="form-label" for="limit-category">Category</label>
+            <select id="limit-category" name="app_category" class="form-control" required>
+              <option value="Social Media">Social Media</option>
+              <option value="Messaging">Messaging</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Gaming">Gaming</option>
+              <option value="Others">Others</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="limit-domains">Domains (optional)</label>
+            <input type="text" id="limit-domains" name="domains" class="form-control" placeholder="instagram.com">
+          </div>
+        </div>
+
+        <div class="form-actions-end">
+          <button type="submit" class="btn btn-primary">
+            <span>Save time limit</span>
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Automated Device Digital Wellbeing Sync -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">
+            <span>Automated Device Sync</span>
+          </div>
+          <div class="card-subtitle">Auto-reads Digital Wellbeing usage from your device for {{ blocker.date }}</div>
+        </div>
+        {% if device_state and device_state.auto_sync_enabled %}
+          <span class="badge badge-green"><span class="badge-dot"></span>Auto-Syncing</span>
+        {% else %}
+          <span class="badge badge-neutral"><span class="badge-dot"></span>Paused</span>
+        {% endif %}
+      </div>
+
+      <div class="firebase-status-list">
+        <div class="firebase-status-row">
+          <span>Device</span>
+          <strong>{{ (device_state.device_name if device_state else None) or 'Local Device' }}</strong>
+        </div>
+        <div class="firebase-status-row">
+          <span>Detected App</span>
+          <strong>{{ (device_state.last_active_app if device_state else None) or 'Desktop' }}</strong>
+        </div>
+        <div class="firebase-status-row">
+          <span>Last Synced</span>
+          <strong class="tabular-nums">{{ (device_state.last_synced_at if device_state else None) or 'Pending' }}</strong>
+        </div>
+      </div>
+
+      <div class="card-footer-cta">
+        <form method="POST" action="{{ url_for('blocker_sync_wellbeing') }}" style="display: inline;">
+          <button type="submit" class="btn btn-primary btn-sm">Sync device now</button>
+        </form>
+        <form method="POST" action="{{ url_for('device_toggle_sync_form') }}" style="display: inline;">
+          <button type="submit" class="btn btn-secondary btn-sm">
+            {% if device_state and device_state.auto_sync_enabled %}Pause auto-sync{% else %}Resume auto-sync{% endif %}
+          </button>
+        </form>
+      </div>
+
+      <p style="font-size: 12px; color: var(--text-muted); margin-top: 14px; line-height: 1.55;">
+        Manual usage entry is disabled. Mobile Digital Wellbeing automation (Tasker / Shortcuts) can push device totals directly to <code>POST /api/digital-wellbeing/sync</code>.
+      </p>
+    </div>
+
+  </div>
+
+  <!-- Right Column: Live Rule Status & Auto-Block History -->
+  <div style="display: flex; flex-direction: column; gap: 24px;">
+
+    <!-- Live App Limits & Enforcement Status -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">
+            <span>App limits &amp; block status</span>
+          </div>
+          <div class="card-subtitle">Calculated against today's Digital Wellbeing usage</div>
+        </div>
+        <div class="page-action-buttons">
+          <a href="{{ url_for('api_blocker_export') }}" target="_blank" class="btn btn-ghost btn-sm">JSON</a>
+          <a href="{{ url_for('api_blocker_export', format='hosts') }}" class="btn btn-ghost btn-sm">Hosts</a>
+        </div>
+      </div>
+
+      <div class="blocker-rules-list">
+        {% if blocker.rules %}
+          {% for rule in blocker.rules %}
+            <div class="blocker-rule-item {% if rule.is_blocked %}is-blocked{% elif rule.status == 'warning' %}is-warning{% endif %}">
+              <div class="blocker-rule-top">
+                <div>
+                  <div class="blocker-rule-name">
+                    <span>{{ rule.app_name }}</span>
+                    <span class="badge badge-neutral" style="font-size: 11px;">{{ rule.app_category }}</span>
+                  </div>
+                  {% if rule.domains %}
+                    <div class="blocker-rule-domains tabular-nums">{{ rule.domains }}</div>
+                  {% endif %}
+                </div>
+
+                <div>
+                  {% if rule.status == 'blocked' %}
+                    <span class="badge badge-rose"><span class="badge-dot"></span>Auto-Blocked</span>
+                  {% elif rule.status == 'warning' %}
+                    <span class="badge badge-amber"><span class="badge-dot"></span>Near Limit</span>
+                  {% elif rule.status == 'disabled' %}
+                    <span class="badge badge-neutral"><span class="badge-dot"></span>Paused</span>
+                  {% else %}
+                    <span class="badge badge-green"><span class="badge-dot"></span>Allowed</span>
+                  {% endif %}
+                </div>
+              </div>
+
+              <div class="blocker-meter-meta">
+                <span class="tabular-nums">
+                  <strong>{{ rule.used_minutes|int }}m</strong> / {{ rule.daily_limit_minutes }}m used
+                </span>
+                <span class="tabular-nums" style="color: var(--text-muted);">
+                  {% if rule.is_blocked %}
+                    0m remaining
+                  {% else %}
+                    {{ rule.remaining_minutes|int }}m left
+                  {% endif %}
+                </span>
+              </div>
+
+              <div class="blocker-progress-track">
+                <div class="blocker-progress-fill status-{{ rule.status }}" data-width="{{ rule.usage_pct }}"></div>
+              </div>
+
+              <div class="blocker-rule-actions">
+                {% if rule.is_blocked %}
+                  <button type="button"
+                          class="btn btn-danger btn-sm btn-preview-shield"
+                          data-app="{{ rule.app_name }}"
+                          data-used="{{ rule.used_minutes|int }}"
+                          data-limit="{{ rule.daily_limit_minutes }}">
+                    View block shield
+                  </button>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('blocker_toggle_limit', limit_id=rule.id) }}" style="display: inline;">
+                  <button type="submit" class="btn btn-secondary btn-sm">
+                    {% if rule.is_enabled %}Pause limit{% else %}Enable limit{% endif %}
+                  </button>
+                </form>
+
+                <form method="POST" action="{{ url_for('blocker_delete_limit', limit_id=rule.id) }}" style="display: inline;">
+                  <button type="submit" class="btn btn-ghost btn-sm">Remove</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div style="text-align: center; padding: 32px 0; color: var(--text-muted);">
+            <p>No app time limits configured yet. Set a limit on the left to enable auto-blocking.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Auto-Block Activity Log -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">
+            <span>Auto-block activity log</span>
+          </div>
+          <div class="card-subtitle">Automatic enforcement events</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th>App</th>
+              <th>Event</th>
+              <th>Usage / Limit</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if blocker.events %}
+              {% for ev in blocker.events %}
+                <tr>
+                  <td style="font-weight: 500;">{{ ev.app_name }}</td>
+                  <td>
+                    {% if ev.action == 'auto_blocked' %}
+                      <span class="badge badge-rose"><span class="badge-dot"></span>Auto-Blocked</span>
+                    {% else %}
+                      <span class="badge badge-green"><span class="badge-dot"></span>Unblocked</span>
+                    {% endif %}
+                  </td>
+                  <td class="tabular-nums">{{ ev.used_minutes|int }}m / {{ ev.limit_minutes }}m</td>
+                  <td class="tabular-nums" style="color: var(--text-muted); font-size: 12px;">{{ ev.timestamp }}</td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                  No auto-block transitions logged yet
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Block Shield Preview Modal -->
+<div id="modal-block-shield" class="modal-backdrop">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="modal-title" style="color: var(--accent-burgundy);">
+        <span>Application Auto-Blocked</span>
+      </div>
+      <button class="modal-close-btn" type="button" onclick="closeModal('modal-block-shield')" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body" style="text-align: center; padding: 28px 24px;">
+      <div style="font-family: var(--font-mono); font-size: 12px; color: var(--accent-burgundy); margin-bottom: 8px;">
+        DIGITAL WELLBEING LIMIT REACHED
+      </div>
+      <h3 id="shield-app-name" style="font-size: 22px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px;">
+        Instagram
+      </h3>
+      <p id="shield-app-detail" style="font-size: 14px; color: var(--text-secondary); line-height: 1.55;">
+        Today's screen time has reached your configured daily limit. Access is paused until midnight.
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('modal-block-shield')">Close</button>
+      <a href="{{ url_for('timer') }}" class="btn btn-primary">Return to Focus Timer</a>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('[data-width]').forEach(function(el) {
+    el.style.width = el.getAttribute('data-width') + '%';
+  });
+
+  document.querySelectorAll('.blocker-app-chip').forEach(function(chip) {
+    chip.addEventListener('click', function() {
+      document.getElementById('limit-app-name').value = chip.dataset.app || '';
+      document.getElementById('limit-category').value = chip.dataset.cat || 'Social Media';
+      document.getElementById('limit-domains').value = chip.dataset.domains || '';
+      document.getElementById('limit-minutes').value = chip.dataset.mins || '45';
+    });
+  });
+
+  document.querySelectorAll('.btn-preview-shield').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const app = btn.dataset.app;
+      const used = btn.dataset.used;
+      const limit = btn.dataset.limit;
+      document.getElementById('shield-app-name').textContent = app;
+      document.getElementById('shield-app-detail').textContent =
+        `Digital Wellbeing recorded ${used} min today, exceeding your ${limit} min daily limit. ${app} is automatically blocked until 00:00.`;
+      openModal('modal-block-shield');
+    });
+  });
+});
+</script>
+{% endblock %}

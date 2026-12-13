@@ -7,7 +7,7 @@
 {% block content %}
 
 <!-- Header Action Strip -->
-<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;">
+<div class="page-action-strip">
   <div style="font-size: 13px; color: var(--text-secondary);">
     Based on <span class="tabular-nums">{{ analysis.total_distractions }}</span> distractions and <span class="tabular-nums">{{ analysis.total_screen_hours }}h</span> screen time
   </div>
@@ -24,9 +24,9 @@
   {% if strategies %}
     {% for s in strategies %}
       <div class="card recommendation-card priority-{{ s.priority|lower }}">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 4px;">
+        <div class="rec-strategy-header">
           <h3 style="font-size: 15px; font-weight: 500; color: var(--text-primary);">{{ s.title }}</h3>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div class="rec-strategy-meta">
             <span style="font-family: var(--font-mono); font-size: 12px; color: var(--text-muted);">
               {{ s.category }}
             </span>

@@ -48,6 +48,11 @@
     <a href="{{ url_for('demo_login') }}" class="btn btn-primary btn-lg" style="width: 100%; margin-bottom: 8px;">
       <span>Instant Demo Student Access</span>
     </a>
+    {% if firebase_status.configured %}
+    <button type="button" id="btn-firebase-google" class="btn btn-secondary btn-lg" style="width: 100%; margin-bottom: 8px;">
+      <span>Continue with Google (Firebase)</span>
+    </button>
+    {% endif %}
     <div style="text-align: center; font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">
       Preloaded with 7 days of study sessions and distraction logs
     </div>
@@ -75,7 +80,20 @@
 
     <div style="margin-top: 24px; text-align: center; font-size: 13px; color: var(--text-secondary);">
       Need an account? <a href="{{ url_for('register') }}" style="color: var(--accent-bright); font-weight: 500;">Register</a>
+      <span style="margin: 0 8px; color: var(--border-muted);">·</span>
+      <a href="{{ url_for('privacy_view') }}" style="color: var(--text-muted);">Privacy Policy</a>
     </div>
   </div>
+  <script id="firebase-web-config" type="application/json">{{ firebase_status.web_config|tojson }}</script>
+  {% if firebase_status.configured %}
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="{{ url_for('static', filename='js/firebase.js') }}"></script>
+  <script>
+    document.getElementById('btn-firebase-google')?.addEventListener('click', () => {
+      if (window.FocusFirebase) window.FocusFirebase.signInWithGoogle();
+    });
+  </script>
+  {% endif %}
 </body>
 </html>

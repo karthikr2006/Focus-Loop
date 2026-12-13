@@ -1,64 +1,66 @@
 {% extends "base.html" %}
 
 {% block title %}Screen Time - FocusLoop{% endblock %}
-{% block page_title %}Screen Time{% endblock %}
-{% block page_subtitle %}Daily app usage logs and category breakdown{% endblock %}
+{% block page_title %}Automated Screen Time{% endblock %}
+{% block page_subtitle %}Live Digital Wellbeing usage synced automatically from your device{% endblock %}
 
 {% block content %}
 
 <div class="grid-2col">
-  <!-- Left Column: Screen-Time Entry Form -->
+  <!-- Left Column: Automated Device Sync Status -->
   <div class="card">
     <div class="card-header">
       <div>
         <div class="card-title">
-          <span>Log screen time</span>
+          <span>Automated Device Sync</span>
         </div>
-        <div class="card-subtitle">Record daily hours by app category</div>
+        <div class="card-subtitle">Continuously captures active app usage without manual entry</div>
+      </div>
+      {% if device_state.auto_sync_enabled %}
+        <span class="badge badge-green"><span class="badge-dot"></span>Auto-Sync Active</span>
+      {% else %}
+        <span class="badge badge-neutral"><span class="badge-dot"></span>Paused</span>
+      {% endif %}
+    </div>
+
+    <div class="firebase-status-list">
+      <div class="firebase-status-row">
+        <span>Connected Device</span>
+        <strong>{{ device_state.device_name or 'Local Device' }}</strong>
+      </div>
+      <div class="firebase-status-row">
+        <span>Active Foreground App</span>
+        <strong>{{ device_state.last_active_app or 'Waiting for first sync' }} {% if device_state.last_active_category %}({{ device_state.last_active_category }}){% endif %}</strong>
+      </div>
+      <div class="firebase-status-row">
+        <span>Sync Interval</span>
+        <strong class="tabular-nums">Every {{ device_state.sync_interval_seconds or 15 }}s</strong>
+      </div>
+      <div class="firebase-status-row">
+        <span>Last Device Sync</span>
+        <strong class="tabular-nums">{{ device_state.last_synced_at or 'Pending' }}</strong>
       </div>
     </div>
 
-    <form method="POST" action="{{ url_for('screentime') }}">
-      <div class="grid-equal-2col" style="margin-bottom: 0;">
-        <div class="form-group">
-          <label class="form-label" for="date-input">Date</label>
-          <input type="date" id="date-input" name="date" class="form-control" value="{{ today_date }}" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="hours-input">Hours</label>
-          <input type="number" id="hours-input" name="total_hours" step="0.1" min="0.1" max="24" class="form-control" placeholder="2.5" required>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" for="category-select">Category</label>
-        <select id="category-select" name="app_category" class="form-control" required>
-          <option value="Social Media">Social Media (Instagram, TikTok, X, Reddit, Snapchat)</option>
-          <option value="Messaging">Messaging (WhatsApp, Discord, Telegram, Slack)</option>
-          <option value="Entertainment">Entertainment (YouTube, Netflix, Anime, Twitch)</option>
-          <option value="Gaming">Gaming (PC / Mobile Games)</option>
-          <option value="Productive">Productive / Study (Notion, VS Code, PDFs, Research)</option>
-          <option value="Others">Others / Utility</option>
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" for="notes-input">Notes (optional)</label>
-        <textarea id="notes-input" name="notes" class="form-control" placeholder="Optional context"></textarea>
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button type="submit" class="btn btn-primary">
-          <span>Save record</span>
+    <div class="card-footer-cta">
+      <form method="POST" action="{{ url_for('device_sync_now_form') }}" style="display: inline;">
+        <button type="submit" class="btn btn-primary btn-sm">Sync device now</button>
+      </form>
+      <form method="POST" action="{{ url_for('device_toggle_sync_form') }}" style="display: inline;">
+        <button type="submit" class="btn btn-secondary btn-sm">
+          {% if device_state.auto_sync_enabled %}Pause auto-sync{% else %}Resume auto-sync{% endif %}
         </button>
-      </div>
-    </form>
+      </form>
+    </div>
+
+    <p style="font-size: 12px; color: var(--text-muted); margin-top: 14px; line-height: 1.55;">
+      Mobile / Android Digital Wellbeing companion apps can also push telemetry automatically to <code>POST /api/device/sync</code>.
+    </p>
   </div>
 
-  <!-- Right Column: Visual Breakdown & Weekly Totals -->
+  <!-- Right Column: Visual Breakdown & Auto-Blocker Status -->
   <div style="display: flex; flex-direction: column; gap: 24px;">
-    
+
     <!-- Category Breakdown Chart Card -->
     <div class="card">
       <div class="card-header">
@@ -66,23 +68,31 @@
           <div class="card-title">
             <span>Hours by category</span>
           </div>
-          <div class="card-subtitle">Past 14 days</div>
+          <div class="card-subtitle">Past 14 days (automated device logs)</div>
         </div>
         <span class="badge badge-cyan tabular-nums">{{ total_screen_hours }}h total</span>
       </div>
-      <div style="height: 220px; position: relative;">
+      <div class="chart-box-md" style="height: 220px; position: relative;">
         <canvas id="screenTimeBarChart"></canvas>
       </div>
     </div>
 
-    <!-- Quick Tip Card -->
-    <div class="card callout-card-success">
-      <div class="card-title" style="color: var(--color-success); font-size: 14px;">
-        <span>Daily target</span>
+    <!-- Auto-Blocker Summary Card -->
+    <div class="card {% if blocker_status.blocked_count > 0 %}callout-card-accent{% else %}callout-card-success{% endif %}">
+      <div class="card-title" style="color: {% if blocker_status.blocked_count > 0 %}var(--accent-burgundy){% else %}var(--color-success){% endif %}; font-size: 14px;">
+        <span>{% if blocker_status.blocked_count > 0 %}Auto-blocker active ({{ blocker_status.blocked_count }}){% else %}Daily target &amp; auto-blocker{% endif %}</span>
       </div>
       <p style="font-size: 13px; color: var(--text-secondary); margin-top: 8px; line-height: 1.5;">
-        Keep non-academic screen time under <strong>3.0 hours/day</strong> to reduce mid-session interruptions.
+        {% if blocker_status.blocked_count > 0 %}
+          Automated device sync triggered blocking for:
+          <strong>{{ blocker_status.blocked_apps|map(attribute='app_name')|join(', ') }}</strong>.
+        {% else %}
+          Keep non-academic screen time under <strong>3.0 hours/day</strong>. Apps lock automatically when synced usage reaches your limit.
+        {% endif %}
       </p>
+      <div style="margin-top: 12px;">
+        <a href="{{ url_for('blocker_view') }}" class="btn btn-secondary btn-sm">Manage app limits →</a>
+      </div>
     </div>
 
   </div>
@@ -95,7 +105,7 @@
       <div class="card-title">
         <span>Screen-time history</span>
       </div>
-      <div class="card-subtitle">Logged device usage</div>
+      <div class="card-subtitle">Automatically synced device usage</div>
     </div>
   </div>
 
@@ -105,8 +115,9 @@
         <tr>
           <th>Date</th>
           <th>Hours</th>
-          <th>Category</th>
-          <th>Notes</th>
+          <th>Category &amp; App</th>
+          <th>Source</th>
+          <th>Details</th>
         </tr>
       </thead>
       <tbody>
@@ -114,7 +125,7 @@
           {% for r in records %}
             <tr>
               <td class="tabular-nums" style="font-weight: 500;">{{ r.date }}</td>
-              <td class="tabular-nums" style="color: var(--accent-bright); font-weight: 600;">{{ r.total_hours }}h</td>
+              <td class="tabular-nums" style="color: var(--accent-bright); font-weight: 600;">{{ r.total_hours|round(2) }}h</td>
               <td>
                 {% if r.app_category == 'Social Media' %}
                   <span class="badge badge-rose"><span class="badge-dot"></span>Social Media</span>
@@ -127,14 +138,26 @@
                 {% else %}
                   <span class="badge badge-neutral"><span class="badge-dot"></span>{{ r.app_category }}</span>
                 {% endif %}
+                {% if r.app_name %}
+                  <span style="margin-left: 6px; font-size: 12px; color: var(--text-secondary); font-weight: 500;">{{ r.app_name }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if r.source == 'device_auto' %}
+                  <span class="badge badge-green" style="font-size: 11px;">Device Auto</span>
+                {% elif r.source == 'digital_wellbeing' %}
+                  <span class="badge badge-cyan" style="font-size: 11px;">Digital Wellbeing</span>
+                {% else %}
+                  <span class="badge badge-neutral" style="font-size: 11px;">Baseline</span>
+                {% endif %}
               </td>
               <td style="color: var(--text-secondary); font-size: 12.5px;">{{ r.notes or '-' }}</td>
             </tr>
           {% endfor %}
         {% else %}
           <tr>
-            <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 32px;">
-              No screen-time records entered yet. Use the form above to add your first entry.
+            <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 32px;">
+              Waiting for automated device screen-time sync. Click "Sync device now" above to sample immediately.
             </td>
           </tr>
         {% endif %}
@@ -146,7 +169,6 @@
 {% endblock %}
 
 {% block scripts %}
-<!-- Safe JSON data island for Chart.js -->
 <script id="screentime-chart-data" type="application/json">{{ screentime_by_category|tojson }}</script>
 
 <script>

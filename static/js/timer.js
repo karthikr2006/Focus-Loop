@@ -58,16 +58,6 @@ class FocusTimer {
         this.setDuration(minutes);
       });
     });
-
-    // In-session distraction button
-    if (this.distractBtn) {
-      this.distractBtn.addEventListener('click', () => {
-        if (this.isRunning) {
-          this.pause();
-        }
-        openModal('modal-log-distraction');
-      });
-    }
   }
 
   setDuration(minutes) {
@@ -170,6 +160,10 @@ class FocusTimer {
       const data = await response.json();
       if (data.success) {
         showToast(`Focus session logged (${durationMins} min)`, 'success');
+        if (window.FocusNotifications) {
+          window.FocusNotifications.notifyBrowser('Focus Session Complete', `Logged ${durationMins} minutes of focused study.`);
+          window.FocusNotifications.refresh();
+        }
         setTimeout(() => {
           if (confirm("Session logged. View your weekly progress report?")) {
             window.location.href = '/report';
@@ -225,20 +219,4 @@ class FocusTimer {
 let focusTimerInstance = null;
 document.addEventListener('DOMContentLoaded', () => {
   focusTimerInstance = new FocusTimer();
-
-  // Wire distraction modal submit to timer if running
-  const distractionForm = document.getElementById('form-log-distraction');
-  if (distractionForm) {
-    distractionForm.addEventListener('submit', async (e) => {
-      // If submitted via AJAX or standard form, check if interrupted from timer
-      if (focusTimerInstance && focusTimerInstance.isRunning) {
-        e.preventDefault();
-        const category = document.getElementById('distraction-category-select').value;
-        const reason = document.getElementById('distraction-reason-input').value;
-        await focusTimerInstance.markInterrupted(reason, category);
-        closeModal('modal-log-distraction');
-        distractionForm.reset();
-      }
-    });
-  }
 });

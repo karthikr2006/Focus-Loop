@@ -130,13 +130,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const sidebar = document.querySelector('.app-sidebar');
 
   if (menuToggle && sidebar) {
-    menuToggle.addEventListener('click', () => {
+    menuToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
       sidebar.classList.toggle('open');
     });
 
     // Close when clicking main area on mobile
     document.querySelector('.app-main')?.addEventListener('click', () => {
       if (window.innerWidth <= 768 && sidebar.classList.contains('open')) {
+        sidebar.classList.remove('open');
+      }
+    });
+
+    // Close on Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && sidebar.classList.contains('open')) {
         sidebar.classList.remove('open');
       }
     });
@@ -168,4 +176,167 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   });
+
+  // Notification Center Controller
+  FocusNotifications.init();
+
+  // Automated Device Sync Header Button & Background Heartbeat
+  const headerSyncBtn = document.getElementById('btn-header-device-sync');
+  if (headerSyncBtn) {
+    headerSyncBtn.addEventListener('click', async () => {
+      const span = headerSyncBtn.querySelector('span');
+      headerSyncBtn.disabled = true;
+      if (span) span.textContent = 'Syncing...';
+      try {
+        const res = await fetch('/api/device/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ elapsed_seconds: 15 })
+        });
+        const data = await res.json();
+        if (data.success) {
+          const appName = (data.state && data.state.last_active_app) || 'Device';
+          showToast(`Synced ${appName}`, 'success');
+          if (data.newly_blocked && data.newly_blocked.length) {
+            showToast(`Auto-blocked: ${data.newly_blocked.join(', ')}`, 'warning');
+            FocusNotifications.notifyBrowser('App Auto-Blocked', `${data.newly_blocked.join(', ')} reached your daily limit.`);
+          }
+          FocusNotifications.refresh();
+        }
+      } catch (err) {
+        showToast('Device sync failed', 'error');
+      } finally {
+        headerSyncBtn.disabled = false;
+        if (span) span.textContent = 'Sync device';
+      }
+    });
+
+    // Periodic status check every 30s to keep notifications & auto-block badge fresh
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        FocusNotifications.refresh();
+      }
+    }, 30000);
+  }
 });
+
+const FocusNotifications = {
+  init() {
+    const bellBtn = document.getElementById('btn-notif-bell');
+    const dropdown = document.getElementById('notif-dropdown');
+    const wrap = document.getElementById('notif-menu-wrap');
+    if (!bellBtn || !dropdown || !wrap) return;
+
+    bellBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = dropdown.classList.toggle('open');
+      bellBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      dropdown.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+      if (isOpen) this.refresh();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target) && dropdown.classList.contains('open')) {
+        dropdown.classList.remove('open');
+        bellBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    document.getElementById('btn-notif-read-all')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await this.markAllRead();
+    });
+
+    document.getElementById('btn-notif-enable-push')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await this.requestPermission();
+    });
+  },
+
+  async refresh() {
+    try {
+      const res = await fetch('/api/notifications');
+      const data = await res.json();
+      if (!data.success) return;
+
+      const badge = document.getElementById('notif-unread-badge');
+      if (badge) {
+        badge.textContent = data.unread_count;
+        badge.classList.toggle('is-hidden', data.unread_count === 0);
+      }
+
+      const listEl = document.getElementById('notif-dropdown-list');
+      if (listEl) {
+        if (!data.notifications.length) {
+          listEl.innerHTML = '<div class="notif-dropdown-empty">No notifications yet</div>';
+        } else {
+          listEl.innerHTML = data.notifications.slice(0, 8).map(n => `
+            <a href="${this.escapeHtml(n.action_url || '/agents')}" class="notif-dropdown-item ${n.is_read ? '' : 'is-unread'}" data-notif-id="${n.id}">
+              <div class="notif-dropdown-item-title">${this.escapeHtml(n.title)}</div>
+              <div class="notif-dropdown-item-msg">${this.escapeHtml(n.message)}</div>
+            </a>
+          `).join('');
+        }
+      }
+    } catch (err) {
+      console.warn('Unable to refresh notifications:', err);
+    }
+  },
+
+  async markAllRead() {
+    try {
+      await fetch('/api/notifications/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      await this.refresh();
+      showToast('Notifications marked as read', 'info');
+    } catch (err) {
+      console.warn('Failed marking notifications read:', err);
+    }
+  },
+
+  async requestPermission() {
+    if (!('Notification' in window)) {
+      showToast('Browser notifications are not supported on this device', 'info');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      if (window.FocusFirebase && window.FocusFirebase.isReady()) {
+        try {
+          await window.FocusFirebase.registerPushToken();
+        } catch (err) {
+          console.warn('FCM registration skipped:', err);
+        }
+      }
+      this.notifyBrowser('FocusLoop Alerts Enabled', 'You will be notified for focus sessions and Digital Wellbeing limits.');
+      showToast('Browser notifications enabled', 'success');
+    } else {
+      showToast('Notification permission denied', 'warning');
+    }
+  },
+
+  escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[ch]));
+  },
+
+  notifyBrowser(title, body) {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(title, { body, icon: '/static/img/logo.svg' });
+      } catch (e) {
+        // Ignore on mobile browsers requiring ServiceWorkerRegistration
+      }
+    }
+  }
+};
+
+window.FocusNotifications = FocusNotifications;
